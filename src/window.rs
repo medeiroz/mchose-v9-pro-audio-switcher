@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 
+use crate::i18n;
 use crate::model::{Device, Flow, Settings, Status};
 use crate::signal::Headset;
 use crate::store::{Store, SETTINGS, STATUS};
@@ -60,7 +61,8 @@ fn refresh(ui: &MainWindow) {
     let store = Store::new(Store::default_dir());
     let settings: Settings = store.load(SETTINGS);
     let status: Status = store.load(STATUS);
-    ui.set_status(status_text(&status).into());
+    let texts = i18n::current();
+    ui.set_status(status_text(&status, texts).into());
     let on = status.headset == Some(Headset::On);
     ui.set_headset_on(on);
     title_icon::set(WINDOW_TITLE, on);
@@ -71,13 +73,13 @@ fn refresh(ui: &MainWindow) {
     let audio = CoreAudio::new();
     for (i, flow) in Flow::ALL.into_iter().enumerate() {
         let listed = audio.as_ref().map_err(|e| format!("{e:#}")).and_then(|a| {
-            a.active(flow).map_err(|e| format!("{}: {e:#}", flow.label()))
+            a.active(flow).map_err(|e| format!("{}: {e:#}", flow.label(texts)))
         });
         let active = listed.unwrap_or_else(|e| {
             error = e;
             Vec::new()
         });
-        let (items, selected) = options(settings.choice(flow), &active);
+        let (items, selected) = options(settings.choice(flow), &active, texts);
         let items: Vec<SharedString> = items.into_iter().map(Into::into).collect();
         let model = ModelRc::new(VecModel::from(items));
         match flow {

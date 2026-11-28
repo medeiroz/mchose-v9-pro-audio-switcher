@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+mod i18n;
 #[cfg(test)]
 mod ico;
 mod icon;

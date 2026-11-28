@@ -1,5 +1,6 @@
 //! Which device to select when the headset turns on or off.
 
+use crate::i18n::Texts;
 use crate::model::{is_headset, resolve, Choice, Device, Flow, Memory, Role, Settings};
 use crate::signal::Headset;
 
@@ -24,6 +25,7 @@ pub fn apply(
     settings: &Settings,
     memory: &mut Memory,
     audio: &mut dyn AudioSystem,
+    t: &Texts,
 ) -> Report {
     let mut report = Report::default();
     if !settings.auto_switch {
@@ -33,17 +35,17 @@ pub fn apply(
         let active = match audio.active(flow) {
             Ok(a) => a,
             Err(e) => {
-                report.errors.push(format!("{}: {e}", flow.label()));
+                report.errors.push(format!("{}: {e}", flow.label(t)));
                 continue;
             }
         };
         let headset_device = active.iter().find(|d| is_headset(d));
         if headset == Headset::On && headset_device.is_none() {
-            report.errors.push(format!("{}: headset não encontrado", flow.label()));
+            report.errors.push(format!("{}: {}", flow.label(t), t.headset_not_found));
             continue;
         }
         for role in Role::ALL {
-            let place = format!("{} ({})", flow.label(), role.label());
+            let place = format!("{} ({})", flow.label(t), role.label(t));
             let current = match audio.default_device(flow, role) {
                 Ok(c) => c,
                 Err(e) => {
@@ -65,7 +67,7 @@ pub fn apply(
                     }
                     let target = fallback(settings.choice(flow), memory.get(flow, role), &active);
                     if target.is_none() {
-                        report.errors.push(format!("{place}: nenhum outro dispositivo ativo"));
+                        report.errors.push(format!("{place}: {}", t.no_other_device));
                     }
                     target
                 }
@@ -102,6 +104,7 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
+    use crate::i18n::{EN, PT};
     use crate::model::{Choice, Device, Flow, Memory, Role, Settings};
     use crate::signal::Headset;
 
@@ -184,7 +187,7 @@ mod tests {
     #[test]
     fn on_remembers_each_role_then_selects_headset() {
         let (mut a, mut m) = (FakeAudio::new(), Memory::default());
-        let report = apply(Headset::On, &Settings::default(), &mut m, &mut a);
+        let report = apply(Headset::On, &Settings::default(), &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["hs"; 3]);
         assert_eq!(a.ids(Flow::Microphone), ["mic-hs"; 3]);
         assert_eq!(remembered(&m, Flow::Speaker), [Some("monitor"), Some("monitor"), Some("echo")]);
@@ -198,15 +201,15 @@ mod tests {
         let (mut a, mut m) = (FakeAudio::new(), Memory::default());
         m.set(Flow::Speaker, Role::Console, dev("echo"));
         headset_everywhere(&mut a);
-        apply(Headset::On, &Settings::default(), &mut m, &mut a);
+        apply(Headset::On, &Settings::default(), &mut m, &mut a, &PT);
         assert_eq!(m.get(Flow::Speaker, Role::Console), Some(&dev("echo")));
     }
 
     #[test]
     fn off_restores_previous_per_role() {
         let (mut a, mut m) = (FakeAudio::new(), Memory::default());
-        apply(Headset::On, &Settings::default(), &mut m, &mut a);
-        apply(Headset::Off, &Settings::default(), &mut m, &mut a);
+        apply(Headset::On, &Settings::default(), &mut m, &mut a, &PT);
+        apply(Headset::Off, &Settings::default(), &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["monitor", "monitor", "echo"]);
         assert_eq!(a.ids(Flow::Microphone), ["cam"; 3]);
     }
@@ -216,7 +219,7 @@ mod tests {
         let (mut a, mut m) = (FakeAudio::new(), Memory::default());
         m.set(Flow::Speaker, Role::Console, dev("monitor"));
         headset_everywhere(&mut a);
-        apply(Headset::Off, &speaker_choice("echo"), &mut m, &mut a);
+        apply(Headset::Off, &speaker_choice("echo"), &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["echo"; 3]);
     }
 
@@ -224,7 +227,7 @@ mod tests {
     fn off_keeps_manual_choice() {
         let (mut a, mut m) = (FakeAudio::new(), Memory::default());
         a.point(Flow::Speaker, ["monitor"; 3]);
-        let report = apply(Headset::Off, &speaker_choice("echo"), &mut m, &mut a);
+        let report = apply(Headset::Off, &speaker_choice("echo"), &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["monitor"; 3]);
         assert!(report.changes.is_empty());
     }
@@ -237,7 +240,7 @@ mod tests {
         }
         headset_everywhere(&mut a);
         a.remove(Flow::Speaker, "echo");
-        apply(Headset::Off, &speaker_choice("echo"), &mut m, &mut a);
+        apply(Headset::Off, &speaker_choice("echo"), &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["monitor"; 3]);
     }
 
@@ -245,7 +248,7 @@ mod tests {
     fn off_without_memory_picks_other_active() {
         let (mut a, mut m) = (FakeAudio::new(), Memory::default());
         headset_everywhere(&mut a);
-        apply(Headset::Off, &Settings::default(), &mut m, &mut a);
+        apply(Headset::Off, &Settings::default(), &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["echo"; 3]);
         assert_eq!(a.ids(Flow::Microphone), ["cam"; 3]);
     }
@@ -256,7 +259,7 @@ mod tests {
         headset_everywhere(&mut a);
         a.remove(Flow::Speaker, "echo");
         a.remove(Flow::Speaker, "monitor");
-        let report = apply(Headset::Off, &Settings::default(), &mut m, &mut a);
+        let report = apply(Headset::Off, &Settings::default(), &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["hs"; 3]);
         assert!(!report.errors.is_empty());
     }
@@ -265,11 +268,11 @@ mod tests {
     fn disabled_changes_nothing() {
         let (mut a, mut m) = (FakeAudio::new(), Memory::default());
         let off = Settings { auto_switch: false, ..Settings::default() };
-        apply(Headset::On, &off, &mut m, &mut a);
+        apply(Headset::On, &off, &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["monitor", "monitor", "echo"]);
         assert_eq!(m, Memory::default());
         headset_everywhere(&mut a);
-        apply(Headset::Off, &off, &mut m, &mut a);
+        apply(Headset::Off, &off, &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["hs"; 3]);
         assert_eq!(m, Memory::default());
     }
@@ -278,17 +281,26 @@ mod tests {
     fn one_failure_does_not_stop_the_rest() {
         let (mut a, mut m) = (FakeAudio::new(), Memory::default());
         a.fail = Some((Flow::Speaker, Role::Console));
-        let report = apply(Headset::On, &Settings::default(), &mut m, &mut a);
+        let report = apply(Headset::On, &Settings::default(), &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["monitor", "hs", "hs"]);
         assert_eq!(a.ids(Flow::Microphone), ["mic-hs"; 3]);
         assert_eq!(report.errors.len(), 1);
     }
 
     #[test]
+    fn report_follows_the_language() {
+        let (mut a, mut m) = (FakeAudio::new(), Memory::default());
+        a.remove(Flow::Microphone, "mic-hs");
+        let report = apply(Headset::On, &Settings::default(), &mut m, &mut a, &EN);
+        assert_eq!(report.errors, ["microphone: headset not found"]);
+        assert_eq!(report.changes[0], "speaker (console) -> Headset (MCHOSE V9 PRO)");
+    }
+
+    #[test]
     fn missing_headset_mic_still_switches_speaker() {
         let (mut a, mut m) = (FakeAudio::new(), Memory::default());
         a.remove(Flow::Microphone, "mic-hs");
-        let report = apply(Headset::On, &Settings::default(), &mut m, &mut a);
+        let report = apply(Headset::On, &Settings::default(), &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["hs"; 3]);
         assert_eq!(a.ids(Flow::Microphone), ["cam"; 3]);
         assert_eq!(report.errors.len(), 1);

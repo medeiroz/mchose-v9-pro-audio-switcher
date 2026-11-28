@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::Texts;
 use crate::signal::{Headset, Reading};
 
 /// Part of the Windows name of the headset's speaker and microphone.
@@ -16,10 +17,10 @@ pub enum Flow {
 impl Flow {
     pub const ALL: [Flow; 2] = [Flow::Speaker, Flow::Microphone];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, t: &Texts) -> &'static str {
         match self {
-            Flow::Speaker => "alto-falante",
-            Flow::Microphone => "microfone",
+            Flow::Speaker => t.speaker,
+            Flow::Microphone => t.microphone,
         }
     }
 }
@@ -35,11 +36,11 @@ pub enum Role {
 impl Role {
     pub const ALL: [Role; 3] = [Role::Console, Role::Multimedia, Role::Communications];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, t: &Texts) -> &'static str {
         match self {
-            Role::Console => "console",
-            Role::Multimedia => "multimídia",
-            Role::Communications => "comunicação",
+            Role::Console => t.console,
+            Role::Multimedia => t.multimedia,
+            Role::Communications => t.communications,
         }
     }
 }
@@ -163,6 +164,23 @@ mod tests {
         assert_eq!(status.battery, Some(80));
         assert!(status.update_battery(Reading { headset: Headset::Off, battery: None }));
         assert_eq!(status.battery, None);
+    }
+
+    #[test]
+    fn settings_saved_by_the_previous_version_load_unchanged() {
+        let json = r#"{"auto_switch":false,"speaker":"Previous",
+            "microphone":{"Device":{"id":"m","name":"Mic"}},"autostart_applied":true}"#;
+        let saved: Settings = serde_json::from_str(json).unwrap();
+        let mic = Device { id: "m".into(), name: "Mic".into() };
+        assert_eq!(
+            saved,
+            Settings {
+                auto_switch: false,
+                speaker: Choice::Previous,
+                microphone: Choice::Device(mic),
+                autostart_applied: true,
+            }
+        );
     }
 
     #[test]

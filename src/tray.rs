@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, SW_RESTORE, WM_QUIT,
 };
 
+use crate::i18n;
 use crate::icon;
 use crate::model::{Memory, Settings, Status};
 use crate::signal::{Debouncer, Headset};
@@ -225,7 +226,7 @@ impl Tray {
 
     fn receiver_changed(&mut self, connected: bool) {
         self.status = Status { receiver: connected, ..Default::default() };
-        self.store.log(&format!("receptor: {}", status_text(&self.status)));
+        self.store.log(&format!("receptor: {}", status_text(&self.status, i18n::current())));
         self.publish();
     }
 
@@ -236,10 +237,11 @@ impl Tray {
         let before = memory.clone();
         self.status.headset = Some(state);
         self.status.error = None;
-        self.store.log(&format!("headset {}", status_text(&self.status)));
+        let texts = i18n::current();
+        self.store.log(&format!("headset {}", status_text(&self.status, texts)));
         match CoreAudio::new() {
             Ok(mut audio) => {
-                let report = switching::apply(state, &settings, &mut memory, &mut audio);
+                let report = switching::apply(state, &settings, &mut memory, &mut audio, texts);
                 for line in report.changes.iter().chain(&report.errors) {
                     self.store.log(line);
                 }
@@ -320,7 +322,7 @@ fn image(on: bool) -> Result<Icon> {
 }
 
 fn tooltip(status: &Status) -> String {
-    format!("MCHOSE V9 PRO: {}", status_text(status))
+    format!("MCHOSE V9 PRO: {}", status_text(status, i18n::current()))
 }
 
 #[cfg(test)]

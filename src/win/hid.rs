@@ -1,6 +1,6 @@
 //! Listens to the headset's USB receiver. The only thing ever written to it is
-//! the battery query: when it connects, to learn the current state, and when
-//! the user looks at the app, to refresh the level.
+//! the battery query: when it connects and when the PC wakes up, to learn the
+//! current state, and when the user looks at the app, to refresh the level.
 
 use std::ffi::c_void;
 use std::sync::mpsc::Sender;
@@ -59,8 +59,8 @@ enum Silence {
     AssumeOff,
 }
 
-/// Learning the state after a connection. Reports arrive only on changes, so
-/// the receiver is asked; with the headset off it does not answer at all.
+/// Learning the state after a connection or a sleep. Reports arrive only on
+/// changes, so the receiver is asked; with the headset off it does not answer.
 struct Probe {
     /// Queries sent while waiting for an answer; zero when not waiting.
     sent: u32,
@@ -99,8 +99,14 @@ impl Probe {
 
 /// Starts the reader thread. Every message on `tx` is followed by `wake.set()`.
 /// The thread sleeps waiting for a report or for a device to arrive. Setting
-/// `query` makes it ask the receiver for the battery again.
-pub fn spawn_reader(tx: Sender<HidEvent>, wake: Arc<Event>, query: Arc<Event>) -> Result<()> {
+/// `query` makes it ask the receiver for the battery again; setting `resumed`
+/// makes it learn the state anew, as the PC may have slept through a change.
+pub fn spawn_reader(
+    tx: Sender<HidEvent>,
+    wake: Arc<Event>,
+    query: Arc<Event>,
+    resumed: Arc<Event>,
+) -> Result<()> {
     // Registered before the first search, so no arrival is missed.
     let arrival = watch_arrivals()?;
     let (read_done, write_done) = (Event::manual()?, Event::manual()?);
@@ -118,7 +124,7 @@ pub fn spawn_reader(tx: Sender<HidEvent>, wake: Arc<Event>, query: Arc<Event>) -
             if !send(HidEvent::Connected) {
                 return;
             }
-            if !listen(handle, &read_done, &write_done, &query, &send) {
+            if !listen(handle, &read_done, &write_done, [&query, &resumed], &send) {
                 return;
             }
             // SAFETY: opened above, closed once.
@@ -138,14 +144,10 @@ fn listen(
     handle: HANDLE,
     read_done: &Event,
     write_done: &Event,
-    query: &Event,
+    [query, resumed]: [&Event; 2],
     send: &impl Fn(HidEvent) -> bool,
 ) -> bool {
-    let mut probe = Probe::asking();
-    // A query that cannot be sent says nothing about the headset.
-    if !ask(handle, write_done) {
-        probe.settle();
-    }
+    let mut probe = start_probe(handle, write_done);
     let mut report = [0u8; 64];
     loop {
         let mut transfer = OVERLAPPED { hEvent: read_done.raw(), ..Default::default() };
@@ -155,7 +157,7 @@ fn listen(
         if started.is_err_and(|e| e.code() != ERROR_IO_PENDING.to_hresult()) {
             return true;
         }
-        let waits = [read_done.raw(), query.raw()];
+        let waits = [read_done.raw(), query.raw(), resumed.raw()];
         loop {
             // SAFETY: both events outlive the wait.
             let woke = unsafe { WaitForMultipleObjects(&waits, false, probe.timeout()) };
@@ -164,6 +166,8 @@ fn listen(
             } else if woke.0 == WAIT_OBJECT_0.0 + 1 {
                 // The level is wanted now. With the headset off nothing comes back.
                 ask(handle, write_done);
+            } else if woke.0 == WAIT_OBJECT_0.0 + 2 {
+                probe = start_probe(handle, write_done);
             } else if woke == WAIT_TIMEOUT {
                 match probe.silence() {
                     Silence::AskAgain => {
@@ -197,6 +201,16 @@ fn listen(
         }
     }
 }
+/// Asks for the state and starts waiting for the answer.
+fn start_probe(handle: HANDLE, write_done: &Event) -> Probe {
+    let mut probe = Probe::asking();
+    // A query that cannot be sent says nothing about the headset.
+    if !ask(handle, write_done) {
+        probe.settle();
+    }
+    probe
+}
+
 /// Sends the battery query; false when it could not be written.
 fn ask(handle: HANDLE, done: &Event) -> bool {
     let mut transfer = OVERLAPPED { hEvent: done.raw(), ..Default::default() };
@@ -318,8 +332,8 @@ mod tests {
         let wait = std::time::Duration::from_secs(2);
         let (tx, rx) = std::sync::mpsc::channel();
         let event = || Arc::new(Event::new().unwrap());
-        let query = event();
-        spawn_reader(tx, event(), query.clone()).unwrap();
+        let (query, resumed) = (event(), event());
+        spawn_reader(tx, event(), query.clone(), resumed.clone()).unwrap();
         assert_eq!(rx.recv_timeout(wait), Ok(HidEvent::Connected));
         let first = rx.recv_timeout(wait);
         assert!(matches!(first, Ok(HidEvent::Report(_))), "{first:?}");
@@ -331,6 +345,12 @@ mod tests {
             assert!(matches!(again, Ok(HidEvent::Report(_))), "{again:?}");
             println!("{again:?}");
         }
+        // Back from sleep the state is learned anew, whatever it is: a reply
+        // while on, three silent queries while off.
+        resumed.set();
+        let after = rx.recv_timeout(wait);
+        assert!(matches!(after, Ok(HidEvent::Report(_))), "{after:?}");
+        println!("{after:?}");
     }
 
     #[test]

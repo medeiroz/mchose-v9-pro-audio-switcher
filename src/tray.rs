@@ -30,6 +30,7 @@ use crate::win::audio::CoreAudio;
 use crate::win::autostart;
 use crate::win::events::{self, Event};
 use crate::win::hid::{self, HidEvent};
+use crate::win::power;
 
 /// Time for Windows and the receiver to settle after a state change.
 const SETTLE: Duration = Duration::from_millis(500);
@@ -56,7 +57,11 @@ pub fn run(open_window: bool) -> Result<()> {
 
     let wake = Arc::new(Event::new()?);
     let (sender, receiver) = mpsc::channel();
-    hid::spawn_reader(sender, wake.clone(), tray.query_battery.clone())?;
+    let resumed = Arc::new(Event::new()?);
+    if let Err(e) = power::watch_resume(resumed.clone()) {
+        tray.store.log(&format!("{e:#}"));
+    }
+    hid::spawn_reader(sender, wake.clone(), tray.query_battery.clone(), resumed)?;
 
     if open_window {
         tray.open_window();

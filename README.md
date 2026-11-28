@@ -59,8 +59,8 @@ O programa lê o canal HID `MI_00&COL05` do receptor (relatórios de 64 bytes):
 
 Os relatórios chegam só quando algo muda. Para saber o estado ao conectar, o programa envia a mesma
 consulta de bateria do aplicativo do fabricante (`55-65-01`); três consultas sem resposta significam
-headset desligado. Ela é repetida quando você abre a janela ou passa o mouse no ícone. Nada mais é
-escrito no receptor.
+headset desligado. Ela é repetida quando o PC volta da suspensão e quando você abre a janela ou passa o
+mouse no ícone. Nada mais é escrito no receptor.
 
 A troca do dispositivo padrão usa a interface `IPolicyConfig` do Windows, que não é documentada.
 

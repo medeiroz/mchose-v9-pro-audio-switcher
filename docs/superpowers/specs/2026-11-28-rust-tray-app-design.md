@@ -60,7 +60,7 @@ A memória é gravada em disco e vale após reiniciar.
 | Troca automática desligada | Estado do headset continua visível; nenhuma troca; a memória não muda |
 | Troca automática religada | Passa a valer no próximo sinal |
 | Receptor desconectado | Estado "receptor não encontrado"; volta sozinho quando reconectado |
-| PC volta da suspensão | A escuta é retomada sozinha |
+| PC volta da suspensão | A escuta é retomada sozinha e o estado é perguntado de novo, como no início |
 | Dispositivo escolhido ausente | Continua na lista, marcado como indisponível; a escolha é preservada |
 
 ### Sinais do receptor

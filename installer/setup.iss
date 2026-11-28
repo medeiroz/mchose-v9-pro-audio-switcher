@@ -27,8 +27,14 @@ SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\assets\app.ico
 UninstallDisplayIcon={app}\{#ExeName}
+; Like the app, follow the Windows display language without asking, also on an
+; upgrade over an installation made in another language.
+ShowLanguageDialog=no
+UsePreviousLanguage=no
 
+; The first one is used when Windows is in none of these languages.
 [Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Files]

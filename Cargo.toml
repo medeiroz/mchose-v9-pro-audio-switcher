@@ -1,0 +1,19 @@
+[package]
+name = "mchose-v9-pro-audio-switcher"
+version = "0.1.0"
+edition = "2021"
+description = "Switches the Windows speaker and microphone when the MCHOSE V9 PRO headset turns on or off"
+publish = false
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Small, lean release binary: the app idles in the tray all day.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
+opt-level = "s"

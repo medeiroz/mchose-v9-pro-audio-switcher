@@ -1,2 +1,4 @@
 # Registro local de sinais e trocas
 *.log
+# Build
+/target

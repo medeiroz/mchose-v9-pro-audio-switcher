@@ -1,7 +1,28 @@
+//! Switches the Windows speaker and microphone when the MCHOSE V9 PRO headset
+//! turns on or off.
+//!
+//! No argument: tray icon and window. `--tray`: tray icon only (used at logon).
+//! `--window`: the window process, started by the tray.
+
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+
+mod icon;
 mod model;
 mod signal;
 mod store;
 mod switching;
+mod tray;
+mod view;
 mod win;
 
-fn main() {}
+fn main() {
+    let result = match std::env::args().nth(1).as_deref() {
+        Some("--window") => Ok(()),
+        Some("--tray") => tray::run(false),
+        _ => tray::run(true),
+    };
+    if let Err(e) = result {
+        store::Store::new(store::Store::default_dir()).log(&format!("erro fatal: {e:#}"));
+        std::process::exit(1);
+    }
+}

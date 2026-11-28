@@ -1,0 +1,307 @@
+//! The tray process: listens to the receiver, switches devices and sleeps in a
+//! single wait the rest of the time. It never loads the window library.
+
+use std::process::{Child, Command};
+use std::sync::mpsc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem};
+use tray_icon::{
+    Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
+};
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::WAIT_OBJECT_0;
+use windows::Win32::System::Threading::INFINITE;
+use windows::Win32::UI::WindowsAndMessaging::{
+    AllowSetForegroundWindow, DispatchMessageW, FindWindowW, GetWindowThreadProcessId,
+    MsgWaitForMultipleObjectsEx, PeekMessageW, SetForegroundWindow, ShowWindow, TranslateMessage,
+    MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, SW_RESTORE, WM_QUIT,
+};
+
+use crate::icon;
+use crate::model::{Memory, Settings, Status};
+use crate::signal::{Debouncer, Headset};
+use crate::store::{Store, MEMORY, SETTINGS, STATUS};
+use crate::switching;
+use crate::view::status_text;
+use crate::win::audio::CoreAudio;
+use crate::win::autostart;
+use crate::win::events::{self, Event};
+use crate::win::hid::{self, HidEvent};
+
+/// Time for Windows and the receiver to settle after a state change.
+const SETTLE: Duration = Duration::from_millis(500);
+
+pub fn run(open_window: bool) -> Result<()> {
+    // Created before the claim, so a second launch always has someone to wake.
+    let open_requested = Event::named(events::OPEN_WINDOW)?;
+    let Some(_claim) = events::claim(events::TRAY_MUTEX) else {
+        if open_window {
+            open_requested.set();
+        }
+        return Ok(());
+    };
+    let settings_changed = Event::named(events::SETTINGS_CHANGED)?;
+    let status_changed = Event::named(events::STATUS_CHANGED)?;
+
+    let store = Store::new(Store::default_dir());
+    let mut settings: Settings = store.load(SETTINGS);
+    apply_first_run(&store, &mut settings);
+
+    let mut tray = Tray::new(store, status_changed, settings.auto_switch)?;
+    tray.publish();
+    tray.store.log("iniciado");
+
+    let wake = Arc::new(Event::new()?);
+    let (sender, receiver) = mpsc::channel();
+    hid::spawn_reader(sender, wake.clone())?;
+
+    if open_window {
+        tray.open_window();
+    }
+
+    let mut debouncer = Debouncer::new(SETTLE);
+    let handles = [wake.raw(), settings_changed.raw(), open_requested.raw()];
+    loop {
+        let timeout = debouncer
+            .wait(Instant::now())
+            .map_or(INFINITE, |d| d.as_millis() as u32 + 1);
+        // SAFETY: the handles stay open for as long as the loop runs.
+        let woke = unsafe {
+            MsgWaitForMultipleObjectsEx(Some(&handles), timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
+        };
+        if !pump_messages() {
+            break;
+        }
+        if woke.0 == WAIT_OBJECT_0.0 + 1 {
+            tray.auto_switch.set_checked(tray.store.load::<Settings>(SETTINGS).auto_switch);
+        } else if woke.0 == WAIT_OBJECT_0.0 + 2 {
+            tray.open_window();
+        }
+
+        while let Ok(event) = receiver.try_recv() {
+            match event {
+                HidEvent::Connected => tray.receiver_changed(true),
+                HidEvent::Disconnected => {
+                    debouncer.reset();
+                    tray.receiver_changed(false);
+                }
+                HidEvent::Report(state) => debouncer.observe(state, Instant::now()),
+            }
+        }
+        if let Some(state) = debouncer.take_due(Instant::now()) {
+            tray.switch(state);
+        }
+
+        while let Ok(event) = TrayIconEvent::receiver().try_recv() {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                tray.open_window();
+            }
+        }
+        let mut quit = false;
+        while let Ok(event) = MenuEvent::receiver().try_recv() {
+            if event.id == *tray.open.id() {
+                tray.open_window();
+            } else if event.id == *tray.auto_switch.id() {
+                tray.save_auto_switch();
+            } else if event.id == *tray.quit.id() {
+                quit = true;
+            }
+        }
+        if quit {
+            break;
+        }
+    }
+    tray.close_window();
+    Ok(())
+}
+
+/// "Start with Windows" is on by default; applied once.
+fn apply_first_run(store: &Store, settings: &mut Settings) {
+    if settings.autostart_applied {
+        return;
+    }
+    if !autostart::is_enabled() {
+        if let Err(e) = autostart::set_enabled(true) {
+            store.log(&format!("{e:#}"));
+        }
+    }
+    settings.autostart_applied = true;
+    if let Err(e) = store.save(SETTINGS, settings) {
+        store.log(&format!("{e:#}"));
+    }
+}
+
+/// Delivers the pending window messages; false after `WM_QUIT`.
+fn pump_messages() -> bool {
+    let mut message = MSG::default();
+    // SAFETY: the standard message loop on this thread's own queue.
+    unsafe {
+        while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+            if message.message == WM_QUIT {
+                return false;
+            }
+            let _ = TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+    true
+}
+
+struct Tray {
+    store: Store,
+    status: Status,
+    status_changed: Event,
+    icon: TrayIcon,
+    open: MenuItem,
+    auto_switch: CheckMenuItem,
+    quit: MenuItem,
+    window: Option<Child>,
+}
+
+impl Tray {
+    fn new(store: Store, status_changed: Event, auto_switch: bool) -> Result<Tray> {
+        let open = MenuItem::new("Abrir", true, None);
+        let auto_switch = CheckMenuItem::new("Troca automática", true, auto_switch, None);
+        let quit = MenuItem::new("Sair", true, None);
+        let menu = Menu::new();
+        menu.append(&open)?;
+        menu.append(&auto_switch)?;
+        menu.append(&quit)?;
+        let status = Status::default();
+        let icon = TrayIconBuilder::new()
+            .with_menu(Box::new(menu))
+            .with_menu_on_left_click(false)
+            .with_icon(image(false)?)
+            .with_tooltip(tooltip(&status))
+            .build()
+            .context("criando o ícone na bandeja")?;
+        Ok(Tray {
+            store,
+            status,
+            status_changed,
+            icon,
+            open,
+            auto_switch,
+            quit,
+            window: None,
+        })
+    }
+
+    /// Shows the status on the icon and hands it to the window.
+    fn publish(&self) {
+        let on = self.status.headset == Some(Headset::On);
+        if let Ok(image) = image(on) {
+            let _ = self.icon.set_icon(Some(image));
+        }
+        let _ = self.icon.set_tooltip(Some(tooltip(&self.status)));
+        if let Err(e) = self.store.save(STATUS, &self.status) {
+            self.store.log(&format!("{e:#}"));
+        }
+        self.status_changed.set();
+    }
+
+    fn receiver_changed(&mut self, connected: bool) {
+        self.status = Status { headset: None, receiver: connected, error: None };
+        self.store.log(&format!("receptor: {}", status_text(&self.status)));
+        self.publish();
+    }
+
+    fn switch(&mut self, state: Headset) {
+        // Read on every change: the window may have edited the settings.
+        let settings: Settings = self.store.load(SETTINGS);
+        let mut memory: Memory = self.store.load(MEMORY);
+        let before = memory.clone();
+        self.status.headset = Some(state);
+        self.status.error = None;
+        self.store.log(&format!("headset {}", status_text(&self.status)));
+        match CoreAudio::new() {
+            Ok(mut audio) => {
+                let report = switching::apply(state, &settings, &mut memory, &mut audio);
+                for line in report.changes.iter().chain(&report.errors) {
+                    self.store.log(line);
+                }
+                self.status.error = report.errors.into_iter().next();
+            }
+            Err(e) => {
+                self.store.log(&format!("{e:#}"));
+                self.status.error = Some(format!("{e:#}"));
+            }
+        }
+        if memory != before {
+            if let Err(e) = self.store.save(MEMORY, &memory) {
+                self.store.log(&format!("{e:#}"));
+            }
+        }
+        self.publish();
+    }
+
+    /// The menu item toggled itself; store what it shows now.
+    fn save_auto_switch(&self) {
+        let mut settings: Settings = self.store.load(SETTINGS);
+        settings.auto_switch = self.auto_switch.is_checked();
+        if let Err(e) = self.store.save(SETTINGS, &settings) {
+            self.store.log(&format!("{e:#}"));
+        }
+        self.status_changed.set();
+    }
+
+    /// Brings the window forward, starting its process when there is none.
+    fn open_window(&mut self) {
+        if let Some(child) = &mut self.window {
+            if matches!(child.try_wait(), Ok(None)) {
+                show_window_of(child.id());
+                return;
+            }
+        }
+        let started = std::env::current_exe()
+            .and_then(|exe| Command::new(exe).arg("--window").spawn());
+        match started {
+            Ok(child) => {
+                // SAFETY: only grants the new process the right to come forward.
+                let _ = unsafe { AllowSetForegroundWindow(child.id()) };
+                self.window = Some(child);
+            }
+            Err(e) => self.store.log(&format!("abrindo a janela: {e}")),
+        }
+    }
+
+    fn close_window(&mut self) {
+        if let Some(mut child) = self.window.take() {
+            // Settings are saved as they change, so nothing is lost.
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/// The window title, shared with `ui/app.slint`.
+pub const WINDOW_TITLE: PCWSTR = w!("MCHOSE V9 PRO");
+
+fn show_window_of(process: u32) {
+    // SAFETY: plain window calls; a handle that vanished makes them fail.
+    unsafe {
+        let Ok(window) = FindWindowW(PCWSTR::null(), WINDOW_TITLE) else { return };
+        let mut owner = 0;
+        GetWindowThreadProcessId(window, Some(&mut owner));
+        if owner == process {
+            let _ = ShowWindow(window, SW_RESTORE);
+            let _ = SetForegroundWindow(window);
+        }
+    }
+}
+
+fn image(on: bool) -> Result<Icon> {
+    Ok(Icon::from_rgba(icon::rgba(on), icon::SIZE, icon::SIZE)?)
+}
+
+fn tooltip(status: &Status) -> String {
+    format!("MCHOSE V9 PRO: {}", status_text(status))
+}

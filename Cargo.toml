@@ -9,6 +9,7 @@ publish = false
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tray-icon = { version = "0.26.1", default-features = false }
 
 # Needed by the `interface` and `implement` macros of `windows`.
 [dependencies.windows-core]
@@ -33,6 +34,7 @@ features = [
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
 ]
 
 # Small, lean release binary: the app idles in the tray all day.

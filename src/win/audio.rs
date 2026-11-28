@@ -1,7 +1,7 @@
 //! Core Audio: listing devices, reading and setting the defaults.
 
 use anyhow::{Context, Result};
-use windows::core::{IUnknown, IUnknown_Vtbl, GUID, HRESULT, HSTRING, PCWSTR, PWSTR};
+use windows::core::{HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{ERROR_NOT_FOUND, PROPERTYKEY};
 use windows::Win32::Media::Audio::{
@@ -19,22 +19,29 @@ use crate::switching::AudioSystem;
 
 /// Undocumented Windows interface that audio switchers use to set the default
 /// device. The ten methods before `SetDefaultEndpoint` only hold their place.
-#[windows::core::interface("f8679f50-850a-41cf-9c72-430f290290c8")]
-unsafe trait IPolicyConfig: IUnknown {
-    unsafe fn m1(&self) -> HRESULT;
-    unsafe fn m2(&self) -> HRESULT;
-    unsafe fn m3(&self) -> HRESULT;
-    unsafe fn m4(&self) -> HRESULT;
-    unsafe fn m5(&self) -> HRESULT;
-    unsafe fn m6(&self) -> HRESULT;
-    unsafe fn m7(&self) -> HRESULT;
-    unsafe fn m8(&self) -> HRESULT;
-    unsafe fn m9(&self) -> HRESULT;
-    unsafe fn m10(&self) -> HRESULT;
-    unsafe fn SetDefaultEndpoint(&self, id: PCWSTR, role: ERole) -> HRESULT;
-}
+mod policy {
+    #![allow(non_snake_case)] // the COM method keeps its Windows name
 
-const POLICY_CONFIG_CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+    use windows::core::{IUnknown, IUnknown_Vtbl, GUID, HRESULT, PCWSTR};
+    use windows::Win32::Media::Audio::ERole;
+
+    #[windows::core::interface("f8679f50-850a-41cf-9c72-430f290290c8")]
+    pub unsafe trait IPolicyConfig: IUnknown {
+        unsafe fn m1(&self) -> HRESULT;
+        unsafe fn m2(&self) -> HRESULT;
+        unsafe fn m3(&self) -> HRESULT;
+        unsafe fn m4(&self) -> HRESULT;
+        unsafe fn m5(&self) -> HRESULT;
+        unsafe fn m6(&self) -> HRESULT;
+        unsafe fn m7(&self) -> HRESULT;
+        unsafe fn m8(&self) -> HRESULT;
+        unsafe fn m9(&self) -> HRESULT;
+        unsafe fn m10(&self) -> HRESULT;
+        pub unsafe fn SetDefaultEndpoint(&self, id: PCWSTR, role: ERole) -> HRESULT;
+    }
+
+    pub const CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+}
 
 fn data_flow(flow: Flow) -> EDataFlow {
     match flow {
@@ -112,7 +119,8 @@ impl AudioSystem for CoreAudio {
         let id = HSTRING::from(id);
         // SAFETY: the id outlives the call.
         unsafe {
-            let policy: IPolicyConfig = CoCreateInstance(&POLICY_CONFIG_CLIENT, None, CLSCTX_ALL)?;
+            let policy: policy::IPolicyConfig =
+                CoCreateInstance(&policy::CLIENT, None, CLSCTX_ALL)?;
             policy.SetDefaultEndpoint(PCWSTR(id.as_ptr()), endpoint_role(role)).ok()?;
         }
         Ok(())

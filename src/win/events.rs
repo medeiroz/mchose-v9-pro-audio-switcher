@@ -20,7 +20,7 @@ pub const STATUS_CHANGED: &str = r"Local\MchoseAudioSwitcher.StatusChanged";
 /// A second launch to the tray: show the window.
 pub const OPEN_WINDOW: &str = r"Local\MchoseAudioSwitcher.OpenWindow";
 
-/// An auto-reset event: each `set` releases one wait.
+/// An event; unless made by `manual`, each `set` releases one wait.
 pub struct Event(HANDLE);
 
 // SAFETY: event handles may be used from any thread.
@@ -30,18 +30,23 @@ unsafe impl Sync for Event {}
 impl Event {
     /// An event private to this process.
     pub fn new() -> Result<Event> {
-        Self::create(PCWSTR::null())
+        Self::create(PCWSTR::null(), false)
+    }
+
+    /// A private event that stays set until reused, as overlapped I/O wants.
+    pub fn manual() -> Result<Event> {
+        Self::create(PCWSTR::null(), true)
     }
 
     /// Creates the named event, or opens it when another process already did.
     pub fn named(name: &str) -> Result<Event> {
         let name = HSTRING::from(name);
-        Self::create(PCWSTR(name.as_ptr()))
+        Self::create(PCWSTR(name.as_ptr()), false)
     }
 
-    fn create(name: PCWSTR) -> Result<Event> {
+    fn create(name: PCWSTR, manual: bool) -> Result<Event> {
         // SAFETY: `name` is null or a NUL-terminated string alive for the call.
-        let handle = unsafe { CreateEventW(None, false, false, name) };
+        let handle = unsafe { CreateEventW(None, manual, false, name) };
         handle.map(Event).context("criando um evento")
     }
 

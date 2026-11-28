@@ -1,12 +1,12 @@
 //! Listens to the headset's USB receiver. The only thing ever written to it is
-//! the battery query, once per connection, to learn the current state.
+//! the battery query, when it connects, to learn the current state.
 
 use std::ffi::c_void;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
 use anyhow::{bail, Result};
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::{HRESULT, HSTRING, PCWSTR};
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_Device_Interface_ListW, CM_Get_Device_Interface_List_SizeW, CM_Register_Notification,
     CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_NOTIFY_ACTION,
@@ -14,10 +14,16 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, CR_SUCCESS, HCMNOTIFICATION,
 };
 use windows::Win32::Devices::HumanInterfaceDevice::HidD_GetHidGuid;
-use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE};
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_TIMEOUT,
+};
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, ReadFile, WriteFile, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, OPEN_EXISTING,
+    CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    OPEN_EXISTING,
+};
+use windows::Win32::System::Threading::INFINITE;
+use windows::Win32::System::IO::{
+    CancelIoEx, GetOverlappedResult, GetOverlappedResultEx, OVERLAPPED,
 };
 
 use super::events::Event;
@@ -40,11 +46,61 @@ pub fn matches_receiver(path: &str) -> bool {
 /// so the reader looks once more after this long.
 const RETRY_MS: u32 = 2000;
 
+/// How long an answer to the battery query may take; it usually takes 25 ms.
+const ANSWER_MS: u32 = 500;
+/// Queries left unanswered before the headset is taken as off.
+const QUERIES: u32 = 3;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Silence {
+    AskAgain,
+    AssumeOff,
+}
+
+/// Learning the state after a connection. Reports arrive only on changes, so
+/// the receiver is asked; with the headset off it does not answer at all.
+struct Probe {
+    /// Queries sent while waiting for an answer; zero when not waiting.
+    sent: u32,
+}
+
+impl Probe {
+    fn asking() -> Probe {
+        Probe { sent: 1 }
+    }
+
+    /// How long to wait for the next report.
+    fn timeout(&self) -> u32 {
+        if self.sent == 0 {
+            INFINITE
+        } else {
+            ANSWER_MS
+        }
+    }
+
+    /// That time ran out.
+    fn silence(&mut self) -> Silence {
+        if self.sent < QUERIES {
+            self.sent += 1;
+            Silence::AskAgain
+        } else {
+            self.settle();
+            Silence::AssumeOff
+        }
+    }
+
+    /// Nothing to wait for any more.
+    fn settle(&mut self) {
+        self.sent = 0;
+    }
+}
+
 /// Starts the reader thread. Every message on `tx` is followed by `wake.set()`.
-/// The thread sleeps in `ReadFile` or waiting for a device to arrive.
+/// The thread sleeps waiting for a report or for a device to arrive.
 pub fn spawn_reader(tx: Sender<HidEvent>, wake: Arc<Event>) -> Result<()> {
     // Registered before the first search, so no arrival is missed.
     let arrival = watch_arrivals()?;
+    let (read_done, write_done) = (Event::manual()?, Event::manual()?);
     std::thread::Builder::new().name("receiver".into()).stack_size(64 * 1024).spawn(move || {
         let send = |event| {
             let sent = tx.send(event).is_ok();
@@ -59,24 +115,8 @@ pub fn spawn_reader(tx: Sender<HidEvent>, wake: Arc<Event>) -> Result<()> {
             if !send(HidEvent::Connected) {
                 return;
             }
-            // Reports arrive only on changes, so ask for the current state. The
-            // answer is queued on the handle and read below. Without it the
-            // state is simply learned at the next change.
-            // SAFETY: a synchronous write from a static buffer.
-            let _ = unsafe { WriteFile(handle, Some(&signal::BATTERY_QUERY), None, None) };
-            let mut report = [0u8; 64];
-            loop {
-                let mut read = 0u32;
-                // SAFETY: a synchronous read into a buffer that outlives it.
-                let result = unsafe { ReadFile(handle, Some(&mut report), Some(&mut read), None) };
-                if result.is_err() {
-                    break;
-                }
-                if let Some(state) = signal::parse(&report[..read as usize]) {
-                    if !send(HidEvent::Report(state)) {
-                        return;
-                    }
-                }
+            if !listen(handle, &read_done, &write_done, &send) {
+                return;
             }
             // SAFETY: opened above, closed once.
             let _ = unsafe { CloseHandle(handle) };
@@ -87,6 +127,89 @@ pub fn spawn_reader(tx: Sender<HidEvent>, wake: Arc<Event>) -> Result<()> {
         }
     })?;
     Ok(())
+}
+
+/// Reports the state until the receiver stops answering reads; false once
+/// nobody is listening.
+fn listen(
+    handle: HANDLE,
+    read_done: &Event,
+    write_done: &Event,
+    send: &impl Fn(HidEvent) -> bool,
+) -> bool {
+    let mut probe = Probe::asking();
+    // A query that cannot be sent says nothing about the headset.
+    if !ask(handle, write_done) {
+        probe.settle();
+    }
+    let mut report = [0u8; 64];
+    loop {
+        let mut transfer = OVERLAPPED { hEvent: read_done.raw(), ..Default::default() };
+        // SAFETY: the buffer and `transfer` stay put until the read has ended:
+        // every way out of the wait below either saw it end or cancels it.
+        let started = unsafe { ReadFile(handle, Some(&mut report), None, Some(&mut transfer)) };
+        if started.is_err_and(|e| e.code() != ERROR_IO_PENDING.to_hresult()) {
+            return true;
+        }
+        let mut read = 0u32;
+        loop {
+            // SAFETY: waits for the read started above.
+            let done = unsafe {
+                GetOverlappedResultEx(handle, &transfer, &mut read, probe.timeout(), false)
+            };
+            match done {
+                Ok(()) => break,
+                Err(e) if e.code() == HRESULT::from_win32(WAIT_TIMEOUT.0) => match probe.silence() {
+                    Silence::AskAgain => {
+                        if !ask(handle, write_done) {
+                            probe.settle();
+                        }
+                    }
+                    Silence::AssumeOff => {
+                        if !send(HidEvent::Report(Headset::Off)) {
+                            cancel(handle, &transfer);
+                            return false;
+                        }
+                    }
+                },
+                Err(_) => return true,
+            }
+        }
+        if let Some(state) = signal::parse(&report[..read as usize]) {
+            probe.settle();
+            if !send(HidEvent::Report(state)) {
+                return false;
+            }
+        }
+    }
+}
+
+/// Sends the battery query; false when it could not be written.
+fn ask(handle: HANDLE, done: &Event) -> bool {
+    let mut transfer = OVERLAPPED { hEvent: done.raw(), ..Default::default() };
+    // SAFETY: `transfer` outlives the write, which ends or is cancelled here.
+    unsafe {
+        let started = WriteFile(handle, Some(&signal::BATTERY_QUERY), None, Some(&mut transfer));
+        if started.is_err_and(|e| e.code() != ERROR_IO_PENDING.to_hresult()) {
+            return false;
+        }
+        let mut written = 0;
+        let sent = GetOverlappedResultEx(handle, &transfer, &mut written, ANSWER_MS, false).is_ok();
+        if !sent {
+            cancel(handle, &transfer);
+        }
+        sent
+    }
+}
+
+/// Cancels a transfer and waits until Windows has let go of its buffers.
+fn cancel(handle: HANDLE, transfer: &OVERLAPPED) {
+    let mut moved = 0;
+    // SAFETY: `transfer` belongs to a transfer on this handle.
+    unsafe {
+        let _ = CancelIoEx(handle, Some(transfer));
+        let _ = GetOverlappedResult(handle, transfer, &mut moved, true);
+    }
 }
 
 /// An event set whenever a HID interface arrives. The registration lasts for
@@ -160,7 +283,7 @@ fn open_receiver() -> Option<HANDLE> {
                 FILE_SHARE_READ | FILE_SHARE_WRITE,
                 None,
                 OPEN_EXISTING,
-                FILE_FLAGS_AND_ATTRIBUTES(0),
+                FILE_FLAG_OVERLAPPED,
                 None,
             )
         }
@@ -186,6 +309,20 @@ mod tests {
         let first = rx.recv_timeout(wait);
         assert!(matches!(first, Ok(HidEvent::Report(_))), "{first:?}");
         println!("{first:?}");
+    }
+
+    #[test]
+    fn a_receiver_silent_to_three_queries_means_off() {
+        let mut probe = Probe::asking();
+        assert_eq!(probe.timeout(), 500);
+        assert_eq!(probe.silence(), Silence::AskAgain);
+        assert_eq!(probe.silence(), Silence::AskAgain);
+        assert_eq!(probe.silence(), Silence::AssumeOff);
+        assert_eq!(probe.timeout(), INFINITE, "nothing left to wait for");
+        // an answer, or a query that could not be sent, ends the waiting
+        let mut probe = Probe::asking();
+        probe.settle();
+        assert_eq!(probe.timeout(), INFINITE);
     }
 
     #[test]

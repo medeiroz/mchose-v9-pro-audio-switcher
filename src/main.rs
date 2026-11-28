@@ -14,10 +14,11 @@ mod switching;
 mod tray;
 mod view;
 mod win;
+mod window;
 
 fn main() {
     let result = match std::env::args().nth(1).as_deref() {
-        Some("--window") => Ok(()),
+        Some("--window") => window::run(),
         Some("--tray") => tray::run(false),
         _ => tray::run(true),
     };

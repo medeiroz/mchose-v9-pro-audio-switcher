@@ -1,0 +1,95 @@
+import { CheckBox, ComboBox, VerticalBox } from "std-widgets.slint";
+
+component FieldRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <[string]> items;
+    in-out property <int> index;
+    callback picked(int);
+
+    spacing: 12px;
+    Text {
+        text: root.label;
+        width: 100px;
+        vertical-alignment: center;
+    }
+    ComboBox {
+        horizontal-stretch: 1;
+        model: root.items;
+        current-index <=> root.index;
+        selected => { root.picked(self.current-index); }
+    }
+}
+
+export component MainWindow inherits Window {
+    // Keep the title in sync with `WINDOW_TITLE` in src/tray.rs.
+    title: "MCHOSE V9 PRO";
+    preferred-width: 460px;
+    min-width: 400px;
+
+    in property <string> status;
+    in property <bool> headset-on;
+    in property <string> error;
+    in-out property <bool> auto-switch;
+    in-out property <bool> autostart;
+    in property <[string]> speaker-items;
+    in-out property <int> speaker-index;
+    in property <[string]> microphone-items;
+    in-out property <int> microphone-index;
+
+    callback auto-switch-toggled(bool);
+    callback autostart-toggled(bool);
+    callback speaker-picked(int);
+    callback microphone-picked(int);
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text { text: "Headset:"; font-size: 15px; }
+            Text {
+                text: "●";
+                font-size: 15px;
+                color: root.headset-on ? #2ecc71 : #969696;
+            }
+            Text { text: root.status; font-size: 15px; }
+        }
+
+        CheckBox {
+            text: "Troca automática";
+            checked <=> root.auto-switch;
+            toggled => { root.auto-switch-toggled(self.checked); }
+        }
+
+        Text { text: "Com o headset desligado, usar:"; }
+
+        FieldRow {
+            label: "Alto-falante";
+            items: root.speaker-items;
+            index <=> root.speaker-index;
+            picked(i) => { root.speaker-picked(i); }
+        }
+
+        FieldRow {
+            label: "Microfone";
+            items: root.microphone-items;
+            index <=> root.microphone-index;
+            picked(i) => { root.microphone-picked(i); }
+        }
+
+        CheckBox {
+            text: "Iniciar com o Windows";
+            checked <=> root.autostart;
+            toggled => { root.autostart-toggled(self.checked); }
+        }
+
+        if root.error != "": Text {
+            text: root.error;
+            color: #dc2626;
+            wrap: word-wrap;
+        }
+    }
+}

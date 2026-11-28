@@ -1,0 +1,93 @@
+<#
+  Installs, upgrades and uninstalls silently, failing on any broken expectation.
+  Made for the release runner. On a real machine pass -Local: it refuses to run
+  over an existing installation and puts "start with Windows" back afterwards,
+  but it does stop a running copy of the app.
+
+  Usage:  ./installer/test.ps1 -Setup target/installer/MchoseAudioSwitcher-Setup-0.1.0.exe
+#>
+param([Parameter(Mandatory)][string]$Setup, [switch]$Local)
+
+$ErrorActionPreference = 'Stop'
+if (-not $env:CI -and -not $Local) { throw 'this installs and uninstalls the app here; pass -Local' }
+
+$Setup = (Resolve-Path $Setup).Path
+$name = 'mchose-v9-pro-audio-switcher'
+$dir = "$env:LOCALAPPDATA\Programs\MCHOSE V9 PRO Audio Switcher"
+$exe = "$dir\$name.exe"
+$shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MCHOSE V9 PRO Audio Switcher.lnk"
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$value = 'MchoseAudioSwitcher'
+$command = "`"$exe`" --tray"
+$marker = "$env:APPDATA\$name\installer-test.tmp"
+
+function Get-Autostart { (Get-ItemProperty $run -Name $value -ErrorAction SilentlyContinue).$value }
+function Set-Autostart($text) { Set-ItemProperty $run -Name $value -Value $text }
+function Remove-Autostart { Remove-ItemProperty $run -Name $value -ErrorAction SilentlyContinue }
+function Get-Installed { Get-Process $name -ErrorAction SilentlyContinue | Where-Object Path -eq $exe }
+function Assert-That($condition, $what) {
+    if (-not $condition) { throw "FAILED: $what" }
+    Write-Host "ok: $what"
+}
+function Install-App {
+    $p = Start-Process $Setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
+    if (-not $p.WaitForExit(120000)) { throw 'the installer did not finish' }
+    Assert-That ($p.ExitCode -eq 0) "installer exit code $($p.ExitCode)"
+}
+# Starts the installed app. A runner without a desktop may not keep it alive.
+function Start-App {
+    Start-Process $exe -ArgumentList '--tray'
+    Start-Sleep -Seconds 3
+    if (Get-Installed) { return $true }
+    Write-Warning 'the app does not stay running here; the running-app checks prove less'
+    return $false
+}
+
+if (Test-Path $exe) { throw "already installed in $dir; uninstall it first" }
+$before = Get-Autostart
+try {
+    Remove-Autostart
+    Write-Host '--- fresh install'
+    Install-App
+    Assert-That (Test-Path $exe) 'the program is installed'
+    Assert-That (Test-Path $shortcut) 'the Start menu shortcut exists'
+    Assert-That ((Get-Autostart) -eq $command) 'start with Windows is on and points to it'
+
+    Write-Host '--- upgrade with start with Windows switched off'
+    Remove-Autostart
+    Install-App
+    Assert-That ($null -eq (Get-Autostart)) 'it stays off'
+
+    Write-Host '--- upgrade with start with Windows pointing elsewhere'
+    Set-Autostart '"C:\old\place.exe" --tray'
+    Install-App
+    Assert-That ((Get-Autostart) -eq $command) 'it now points to the installed program'
+
+    Write-Host '--- upgrade while the app runs'
+    [void](Start-App)
+    Install-App
+    Assert-That (-not (Get-Installed)) 'the running app was closed'
+    Assert-That (Test-Path $exe) 'the program is in place'
+
+    Write-Host '--- uninstall while the app runs'
+    New-Item -ItemType Directory -Force (Split-Path $marker) | Out-Null
+    Set-Content $marker 'user data'
+    [void](Start-App)
+    Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ((Test-Path $exe) -and $clock.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 500 }
+    Assert-That (-not (Test-Path $exe)) 'the program is gone'
+    Assert-That (-not (Get-Installed)) 'no process is left'
+    Assert-That ($null -eq (Get-Autostart)) 'start with Windows is removed'
+    Assert-That (-not (Test-Path $shortcut)) 'the shortcut is gone'
+    Assert-That (Test-Path $marker) 'user data is kept'
+    Write-Host 'installer: all checks passed'
+} finally {
+    Remove-Item $marker -ErrorAction SilentlyContinue
+    # Leave nothing installed behind, even after a failure.
+    if (Test-Path "$dir\unins000.exe") {
+        Get-Installed | Stop-Process -Force -Confirm:$false
+        Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+    }
+    if ($before) { Set-Autostart $before } else { Remove-Autostart }
+}

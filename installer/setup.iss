@@ -1,0 +1,89 @@
+; Windows installer - Inno Setup 6. Build it with installer/build.ps1, which
+; compiles the app first.
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+#define AppName "MCHOSE V9 PRO Audio Switcher"
+#define ExeName "mchose-v9-pro-audio-switcher.exe"
+
+[Setup]
+AppId={{B7D3F0A2-5C4E-4B8B-9E1A-2F6C8D1A7E54}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppPublisher=mchose-v9-pro-audio-switcher contributors
+AppPublisherURL=https://github.com/medeiroz/mchose-v9-pro-audio-switcher
+VersionInfoVersion={#AppVersion}
+; Per user, no administrator: {autopf} is %LOCALAPPDATA%\Programs here.
+PrivilegesRequired=lowest
+DefaultDirName={autopf}\{#AppName}
+DisableProgramGroupPage=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\target\installer
+OutputBaseFilename=MchoseAudioSwitcher-Setup-{#AppVersion}
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+SetupIconFile=..\assets\app.ico
+UninstallDisplayIcon={app}\{#ExeName}
+
+[Languages]
+Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+
+[Files]
+Source: "..\target\release\{#ExeName}"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#ExeName}"
+
+[Run]
+Filename: "{app}\{#ExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  { Shared with src/win/autostart.rs. }
+  RunValue = 'MchoseAudioSwitcher';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7D3F0A2-5C4E-4B8B-9E1A-2F6C8D1A7E54}_is1';
+
+var
+  Upgrading: Boolean;
+
+{ The app lives in the tray and holds its .exe open: stop it, then give
+  Windows a moment to release the file. }
+procedure StopApp;
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#ExeName}', '', SW_HIDE,
+    ewWaitUntilTerminated, Code);
+  Sleep(500);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Upgrading := RegKeyExists(HKCU, UninstallKey);
+  StopApp;
+  Result := '';
+end;
+
+{ A new installation starts with Windows. An upgrade keeps the user's choice,
+  pointing it at this copy. }
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and
+     (not Upgrading or RegValueExists(HKCU, RunKey, RunValue)) then
+    RegWriteStringValue(HKCU, RunKey, RunValue,
+      '"' + ExpandConstant('{app}\{#ExeName}') + '" --tray');
+end;
+
+{ Settings in %APPDATA% are kept. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    StopApp;
+    RegDeleteValue(HKCU, RunKey, RunValue);
+  end;
+end;

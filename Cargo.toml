@@ -16,6 +16,8 @@ slint = { version = "=1.18.1", default-features = false, features = ["std", "com
 
 [build-dependencies]
 slint-build = "=1.18.1"
+# Icon and version number inside the .exe.
+winresource = "0.1.34"
 
 # Needed by the `interface` and `implement` macros of `windows`.
 [dependencies.windows-core]

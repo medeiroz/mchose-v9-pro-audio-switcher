@@ -6,6 +6,8 @@
 
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod ico;
 mod icon;
 mod model;
 mod signal;

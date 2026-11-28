@@ -104,6 +104,6 @@ jobs:
           fail_on_unmatched_files: true
           files: dist/MchoseAudioSwitcher-Setup-*.exe
           body: |
-            Baixe `MchoseAudioSwitcher-Setup-${{ needs.version.outputs.version }}.exe` e execute. Não pede administrador.
+            Download `MchoseAudioSwitcher-Setup-${{ needs.version.outputs.version }}.exe` and run it. It does not ask for administrator rights.
 
-            O instalador não é assinado: se o Windows mostrar o aviso do SmartScreen, clique em "Mais informações" e depois em "Executar assim mesmo".
+            The installer is not signed: if Windows shows the SmartScreen warning, click "More info" and then "Run anyway".

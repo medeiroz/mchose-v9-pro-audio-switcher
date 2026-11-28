@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::signal::Headset;
+use crate::signal::{Headset, Reading};
 
 /// Part of the Windows name of the headset's speaker and microphone.
 pub const HEADSET_NAME: &str = "MCHOSE V9 PRO";
@@ -134,11 +134,36 @@ pub struct Status {
     pub headset: Option<Headset>,
     pub receiver: bool,
     pub error: Option<String>,
+    /// Percentage, as last reported while the headset was on.
+    pub battery: Option<u8>,
+}
+
+impl Status {
+    /// Takes the level from a reading; true when it changed.
+    pub fn update_battery(&mut self, reading: Reading) -> bool {
+        let battery = match reading.headset {
+            Headset::On => reading.battery.or(self.battery),
+            Headset::Off => None,
+        };
+        std::mem::replace(&mut self.battery, battery) != battery
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn battery_follows_the_readings() {
+        let on = |battery| Reading { headset: Headset::On, battery };
+        let mut status = Status::default();
+        assert!(status.update_battery(on(Some(80))));
+        assert!(!status.update_battery(on(Some(80))), "nothing new");
+        assert!(!status.update_battery(on(None)), "the level is kept");
+        assert_eq!(status.battery, Some(80));
+        assert!(status.update_battery(Reading { headset: Headset::Off, battery: None }));
+        assert_eq!(status.battery, None);
+    }
 
     #[test]
     fn resolve_prefers_id_then_name() {

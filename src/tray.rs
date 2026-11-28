@@ -56,7 +56,7 @@ pub fn run(open_window: bool) -> Result<()> {
 
     let wake = Arc::new(Event::new()?);
     let (sender, receiver) = mpsc::channel();
-    hid::spawn_reader(sender, wake.clone())?;
+    hid::spawn_reader(sender, wake.clone(), tray.query_battery.clone())?;
 
     if open_window {
         tray.open_window();
@@ -88,7 +88,12 @@ pub fn run(open_window: bool) -> Result<()> {
                     debouncer.reset();
                     tray.receiver_changed(false);
                 }
-                HidEvent::Report(state) => debouncer.observe(state, Instant::now()),
+                HidEvent::Report(reading) => {
+                    debouncer.observe(reading.headset, Instant::now());
+                    if tray.status.update_battery(reading) {
+                        tray.publish();
+                    }
+                }
             }
         }
         if let Some(state) = debouncer.take_due(Instant::now()) {
@@ -96,13 +101,15 @@ pub fn run(open_window: bool) -> Result<()> {
         }
 
         while let Ok(event) = TrayIconEvent::receiver().try_recv() {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                tray.open_window();
+            match event {
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } => tray.open_window(),
+                // The pointer reached the icon: freshen the level in the tooltip.
+                TrayIconEvent::Enter { .. } => tray.query_battery.set(),
+                _ => {}
             }
         }
         let mut quit = false;
@@ -164,6 +171,8 @@ struct Tray {
     auto_switch: CheckMenuItem,
     quit: MenuItem,
     window: Option<Child>,
+    /// Set to have the receiver asked for the battery level.
+    query_battery: Arc<Event>,
 }
 
 impl Tray {
@@ -192,6 +201,7 @@ impl Tray {
             auto_switch,
             quit,
             window: None,
+            query_battery: Arc::new(Event::new()?),
         })
     }
 
@@ -209,7 +219,7 @@ impl Tray {
     }
 
     fn receiver_changed(&mut self, connected: bool) {
-        self.status = Status { headset: None, receiver: connected, error: None };
+        self.status = Status { receiver: connected, ..Default::default() };
         self.store.log(&format!("receptor: {}", status_text(&self.status)));
         self.publish();
     }
@@ -255,6 +265,7 @@ impl Tray {
 
     /// Brings the window forward, starting its process when there is none.
     fn open_window(&mut self) {
+        self.query_battery.set();
         if let Some(child) = &mut self.window {
             if matches!(child.try_wait(), Ok(None)) {
                 show_window_of(child.id());

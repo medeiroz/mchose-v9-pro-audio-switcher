@@ -40,13 +40,17 @@ pub fn choice_at(index: usize, current: &Choice, active: &[Device]) -> Choice {
     }
 }
 
-pub fn status_text(s: &Status) -> &'static str {
-    match (s.receiver, s.headset) {
+pub fn status_text(s: &Status) -> String {
+    let text = match (s.receiver, s.headset) {
         (false, _) => "receptor não encontrado",
         (true, None) => "aguardando sinal",
-        (true, Some(Headset::On)) => "ligado",
+        (true, Some(Headset::On)) => match s.battery {
+            Some(level) => return format!("ligado · bateria {level}%"),
+            None => "ligado",
+        },
         (true, Some(Headset::Off)) => "desligado",
-    }
+    };
+    text.to_string()
 }
 
 #[cfg(test)]
@@ -89,7 +93,11 @@ mod tests {
 
     #[test]
     fn status_texts() {
-        let s = |headset, receiver| Status { headset, receiver, error: None };
+        let s = |headset, receiver| Status { headset, receiver, ..Default::default() };
+        // the level shows only while the headset is on
+        let with = |headset| Status { battery: Some(80), ..s(Some(headset), true) };
+        assert_eq!(status_text(&with(Headset::On)), "ligado · bateria 80%");
+        assert_eq!(status_text(&with(Headset::Off)), "desligado");
         assert_eq!(status_text(&s(Some(Headset::On), true)), "ligado");
         assert_eq!(status_text(&s(Some(Headset::Off), true)), "desligado");
         assert_eq!(status_text(&s(None, true)), "aguardando sinal");

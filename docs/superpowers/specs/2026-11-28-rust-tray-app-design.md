@@ -66,7 +66,8 @@ A memória é gravada em disco e vale após reiniciar.
 ### Sinais do receptor
 
 Receptor USB `VID_291D&PID_385D`, canal HID `MI_00&COL05`, relatórios de 64 bytes. A única
-escrita é a consulta de bateria do app oficial (`55-65-01`), a cada conexão; a resposta vem como
+escrita é a consulta de bateria do app oficial (`55-65-01`), a cada conexão e quando o usuário abre a
+janela ou passa o mouse no ícone; a resposta vem como
 `55-65-<bateria>-<situação>` e, com o headset desligado, o receptor não responde. Significado observado em vários ciclos e conferido no código web
 do app oficial:
 
@@ -87,7 +88,7 @@ Textos em português.
 
 ```
 ┌─ MCHOSE V9 PRO ──────────────────────────── × ┐
-│ Headset: ● ligado                             │
+│ Headset: ● ligado · bateria 100%              │
 │ [✓] Troca automática                          │
 │                                               │
 │ Com o headset desligado, usar:                │
@@ -104,6 +105,8 @@ janela aberta.
 ### Bandeja
 
 - Ícone diferente para headset ligado e desligado (cinza também quando o estado é desconhecido).
+- A dica do ícone e a janela mostram a bateria enquanto o headset está ligado. O nível vem dos
+  relatórios do receptor; abrir a janela ou passar o mouse no ícone pede um valor novo.
 - Clique esquerdo: abre a janela.
 - Clique direito: Abrir · Troca automática (marcável) · Sair.
 - Abrir o programa de novo, com ele já rodando, mostra a janela.

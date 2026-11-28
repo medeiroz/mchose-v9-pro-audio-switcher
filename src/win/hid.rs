@@ -1,12 +1,13 @@
 //! Listens to the headset's USB receiver. The only thing ever written to it is
-//! the battery query, when it connects, to learn the current state.
+//! the battery query: when it connects, to learn the current state, and when
+//! the user looks at the app, to refresh the level.
 
 use std::ffi::c_void;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
 use anyhow::{bail, Result};
-use windows::core::{HRESULT, HSTRING, PCWSTR};
+use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_Device_Interface_ListW, CM_Get_Device_Interface_List_SizeW, CM_Register_Notification,
     CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_NOTIFY_ACTION,
@@ -15,25 +16,26 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
 };
 use windows::Win32::Devices::HumanInterfaceDevice::HidD_GetHidGuid;
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_TIMEOUT,
+    CloseHandle, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_OBJECT_0,
+    WAIT_TIMEOUT,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE,
     OPEN_EXISTING,
 };
-use windows::Win32::System::Threading::INFINITE;
+use windows::Win32::System::Threading::{WaitForMultipleObjects, INFINITE};
 use windows::Win32::System::IO::{
     CancelIoEx, GetOverlappedResult, GetOverlappedResultEx, OVERLAPPED,
 };
 
 use super::events::Event;
-use crate::signal::{self, Headset};
+use crate::signal::{self, Headset, Reading};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum HidEvent {
     Connected,
     Disconnected,
-    Report(Headset),
+    Report(Reading),
 }
 
 /// Whether a device interface path is the receiver channel that reports the
@@ -96,8 +98,9 @@ impl Probe {
 }
 
 /// Starts the reader thread. Every message on `tx` is followed by `wake.set()`.
-/// The thread sleeps waiting for a report or for a device to arrive.
-pub fn spawn_reader(tx: Sender<HidEvent>, wake: Arc<Event>) -> Result<()> {
+/// The thread sleeps waiting for a report or for a device to arrive. Setting
+/// `query` makes it ask the receiver for the battery again.
+pub fn spawn_reader(tx: Sender<HidEvent>, wake: Arc<Event>, query: Arc<Event>) -> Result<()> {
     // Registered before the first search, so no arrival is missed.
     let arrival = watch_arrivals()?;
     let (read_done, write_done) = (Event::manual()?, Event::manual()?);
@@ -115,7 +118,7 @@ pub fn spawn_reader(tx: Sender<HidEvent>, wake: Arc<Event>) -> Result<()> {
             if !send(HidEvent::Connected) {
                 return;
             }
-            if !listen(handle, &read_done, &write_done, &send) {
+            if !listen(handle, &read_done, &write_done, &query, &send) {
                 return;
             }
             // SAFETY: opened above, closed once.
@@ -135,6 +138,7 @@ fn listen(
     handle: HANDLE,
     read_done: &Event,
     write_done: &Event,
+    query: &Event,
     send: &impl Fn(HidEvent) -> bool,
 ) -> bool {
     let mut probe = Probe::asking();
@@ -151,39 +155,48 @@ fn listen(
         if started.is_err_and(|e| e.code() != ERROR_IO_PENDING.to_hresult()) {
             return true;
         }
-        let mut read = 0u32;
+        let waits = [read_done.raw(), query.raw()];
         loop {
-            // SAFETY: waits for the read started above.
-            let done = unsafe {
-                GetOverlappedResultEx(handle, &transfer, &mut read, probe.timeout(), false)
-            };
-            match done {
-                Ok(()) => break,
-                Err(e) if e.code() == HRESULT::from_win32(WAIT_TIMEOUT.0) => match probe.silence() {
+            // SAFETY: both events outlive the wait.
+            let woke = unsafe { WaitForMultipleObjects(&waits, false, probe.timeout()) };
+            if woke == WAIT_OBJECT_0 {
+                break;
+            } else if woke.0 == WAIT_OBJECT_0.0 + 1 {
+                // The level is wanted now. With the headset off nothing comes back.
+                ask(handle, write_done);
+            } else if woke == WAIT_TIMEOUT {
+                match probe.silence() {
                     Silence::AskAgain => {
                         if !ask(handle, write_done) {
                             probe.settle();
                         }
                     }
                     Silence::AssumeOff => {
-                        if !send(HidEvent::Report(Headset::Off)) {
+                        let off = Reading { headset: Headset::Off, battery: None };
+                        if !send(HidEvent::Report(off)) {
                             cancel(handle, &transfer);
                             return false;
                         }
                     }
-                },
-                Err(_) => return true,
+                }
+            } else {
+                cancel(handle, &transfer);
+                return true;
             }
         }
-        if let Some(state) = signal::parse(&report[..read as usize]) {
+        let mut read = 0u32;
+        // SAFETY: the read started above has ended.
+        if unsafe { GetOverlappedResult(handle, &transfer, &mut read, false) }.is_err() {
+            return true;
+        }
+        if let Some(reading) = signal::parse(&report[..read as usize]) {
             probe.settle();
-            if !send(HidEvent::Report(state)) {
+            if !send(HidEvent::Report(reading)) {
                 return false;
             }
         }
     }
 }
-
 /// Sends the battery query; false when it could not be written.
 fn ask(handle: HANDLE, done: &Event) -> bool {
     let mut transfer = OVERLAPPED { hEvent: done.raw(), ..Default::default() };
@@ -304,11 +317,20 @@ mod tests {
     fn reader_learns_the_state_without_waiting_for_a_change() {
         let wait = std::time::Duration::from_secs(2);
         let (tx, rx) = std::sync::mpsc::channel();
-        spawn_reader(tx, Arc::new(Event::new().unwrap())).unwrap();
+        let event = || Arc::new(Event::new().unwrap());
+        let query = event();
+        spawn_reader(tx, event(), query.clone()).unwrap();
         assert_eq!(rx.recv_timeout(wait), Ok(HidEvent::Connected));
         let first = rx.recv_timeout(wait);
         assert!(matches!(first, Ok(HidEvent::Report(_))), "{first:?}");
         println!("{first:?}");
+        // With the headset on, asking again brings the level once more.
+        if matches!(first, Ok(HidEvent::Report(Reading { headset: Headset::On, .. }))) {
+            query.set();
+            let again = rx.recv_timeout(wait);
+            assert!(matches!(again, Ok(HidEvent::Report(_))), "{again:?}");
+            println!("{again:?}");
+        }
     }
 
     #[test]

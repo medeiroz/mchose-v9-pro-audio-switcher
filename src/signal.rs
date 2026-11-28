@@ -13,6 +13,14 @@ pub enum Headset {
     Off,
 }
 
+/// What one report says. The battery level is a percentage, known only while
+/// the headset is on and only from some reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reading {
+    pub headset: Headset,
+    pub battery: Option<u8>,
+}
+
 /// The vendor app's battery query. The receiver answers right away with a
 /// `55 65 <level> <status>` report, so it also tells the current state.
 pub const BATTERY_QUERY: [u8; 64] = {
@@ -26,13 +34,15 @@ pub const BATTERY_QUERY: [u8; 64] = {
 /// Battery status byte of a headset that is off.
 const ASLEEP: u8 = 0x1A;
 
-/// The state carried by an input report, or `None` for unrelated reports.
-pub fn parse(report: &[u8]) -> Option<Headset> {
-    match *report {
-        [0x55, 0x65, 0, ..] | [0x55, 0x65, _, ASLEEP, ..] => Some(Headset::Off),
-        [0x55, 0x65, _, ..] | [0x55, 0x11, 1, ..] => Some(Headset::On),
-        _ => None,
-    }
+/// What an input report says, or `None` for unrelated reports.
+pub fn parse(report: &[u8]) -> Option<Reading> {
+    let (headset, battery) = match *report {
+        [0x55, 0x65, 0, ..] | [0x55, 0x65, _, ASLEEP, ..] => (Headset::Off, None),
+        [0x55, 0x65, level, ..] => (Headset::On, (level <= 100).then_some(level)),
+        [0x55, 0x11, 1, ..] => (Headset::On, None),
+        _ => return None,
+    };
+    Some(Reading { headset, battery })
 }
 
 /// Holds a state change back for `delay`, so Windows and the receiver settle
@@ -83,17 +93,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reports_map_to_states() {
-        assert_eq!(parse(&[0x55, 0x65, 0x00, 0x1A]), Some(Headset::Off));
-        assert_eq!(parse(&[0x55, 0x65, 0x64, 0x02]), Some(Headset::On));
-        assert_eq!(parse(&[0x55, 0x11, 0x01, 0x00]), Some(Headset::On));
+    fn reports_map_to_states_and_battery() {
+        let on = |battery| Some(Reading { headset: Headset::On, battery });
+        let off = Some(Reading { headset: Headset::Off, battery: None });
+        assert_eq!(parse(&[0x55, 0x65, 0x00, 0x1A]), off);
+        assert_eq!(parse(&[0x55, 0x65, 0x64, 0x02]), on(Some(100)));
+        assert_eq!(parse(&[0x55, 0x65, 0x2A, 0x03]), on(Some(42)));
+        assert_eq!(parse(&[0x55, 0x65, 0xFF, 0x02]), on(None), "not a percentage");
+        assert_eq!(parse(&[0x55, 0x11, 0x01, 0x00]), on(None));
         // status 0x1A is "asleep", whatever level comes with it
-        assert_eq!(parse(&[0x55, 0x65, 0x50, 0x1A]), Some(Headset::Off));
+        assert_eq!(parse(&[0x55, 0x65, 0x50, 0x1A]), off);
         for other in [&[0x55, 0x11, 0x00][..], &[0x54, 0x65, 0x00], &[0x55, 0x65], &[]] {
             assert_eq!(parse(other), None);
         }
     }
-
     #[test]
     fn debouncer_applies_only_the_final_state_once() {
         let (ms, t) = (Duration::from_millis, Instant::now());

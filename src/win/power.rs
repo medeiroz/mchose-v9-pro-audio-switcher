@@ -11,6 +11,7 @@ use windows::Win32::System::Power::{
 use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, PBT_APMRESUMEAUTOMATIC};
 
 use super::events::Event;
+use crate::i18n;
 
 /// Sets `resumed` every time the PC wakes up. Lasts for the whole process.
 pub fn watch_resume(resumed: Arc<Event>) -> Result<()> {
@@ -30,7 +31,7 @@ pub fn watch_resume(resumed: Arc<Event>) -> Result<()> {
         )
     };
     if result != ERROR_SUCCESS {
-        bail!("não foi possível acompanhar a suspensão do PC (erro {})", result.0);
+        bail!((i18n::current().watching_sleep)(result.0));
     }
     Ok(())
 }

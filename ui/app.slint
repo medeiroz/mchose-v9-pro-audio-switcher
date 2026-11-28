@@ -26,6 +26,14 @@ export component MainWindow inherits Window {
     preferred-width: 460px;
     min-width: 400px;
 
+    // The fixed texts, filled from `src/i18n.rs` in the user's language.
+    in property <string> label-headset;
+    in property <string> label-auto-switch;
+    in property <string> label-when-off;
+    in property <string> label-speaker;
+    in property <string> label-microphone;
+    in property <string> label-autostart;
+
     in property <string> status;
     in property <bool> headset-on;
     in property <string> error;
@@ -49,7 +57,7 @@ export component MainWindow inherits Window {
         HorizontalLayout {
             spacing: 6px;
             alignment: start;
-            Text { text: "Headset:"; font-size: 15px; }
+            Text { text: root.label-headset; font-size: 15px; }
             Text {
                 text: "●";
                 font-size: 15px;
@@ -59,29 +67,29 @@ export component MainWindow inherits Window {
         }
 
         CheckBox {
-            text: "Troca automática";
+            text: root.label-auto-switch;
             checked <=> root.auto-switch;
             toggled => { root.auto-switch-toggled(self.checked); }
         }
 
-        Text { text: "Com o headset desligado, usar:"; }
+        Text { text: root.label-when-off; }
 
         FieldRow {
-            label: "Alto-falante";
+            label: root.label-speaker;
             items: root.speaker-items;
             index <=> root.speaker-index;
             picked(i) => { root.speaker-picked(i); }
         }
 
         FieldRow {
-            label: "Microfone";
+            label: root.label-microphone;
             items: root.microphone-items;
             index <=> root.microphone-index;
             picked(i) => { root.microphone-picked(i); }
         }
 
         CheckBox {
-            text: "Iniciar com o Windows";
+            text: root.label-autostart;
             checked <=> root.autostart;
             toggled => { root.autostart-toggled(self.checked); }
         }

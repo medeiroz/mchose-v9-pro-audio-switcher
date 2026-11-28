@@ -9,6 +9,8 @@ use windows::Win32::System::Registry::{
     RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ,
 };
 
+use crate::i18n;
+
 const KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const VALUE: PCWSTR = w!("MchoseAudioSwitcher");
 
@@ -26,7 +28,7 @@ pub fn is_enabled() -> bool {
 
 pub fn set_enabled(on: bool) -> Result<()> {
     if on {
-        let exe = std::env::current_exe().context("caminho do programa")?;
+        let exe = std::env::current_exe().context(i18n::current().program_path)?;
         let data = HSTRING::from(command(&exe));
         let bytes = (data.len() as u32 + 1) * 2; // UTF-16 including the NUL
         // SAFETY: `data` outlives the call and is `bytes` long.
@@ -41,14 +43,14 @@ pub fn set_enabled(on: bool) -> Result<()> {
             )
         }
         .ok()
-        .context("registrando o início com o Windows")
+        .context(i18n::current().enabling_autostart)
     } else {
         // SAFETY: constant, NUL-terminated names.
         let result = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, KEY, VALUE) };
         if result == ERROR_FILE_NOT_FOUND {
             return Ok(());
         }
-        result.ok().context("removendo o início com o Windows")
+        result.ok().context(i18n::current().disabling_autostart)
     }
 }
 

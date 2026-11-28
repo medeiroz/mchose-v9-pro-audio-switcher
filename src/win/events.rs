@@ -9,6 +9,8 @@ use windows::Win32::System::Threading::{
     CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject, INFINITE,
 };
 
+use crate::i18n;
+
 /// Held by the one tray process.
 pub const TRAY_MUTEX: &str = r"Local\MchoseAudioSwitcher.Tray";
 /// Held by the one window process.
@@ -47,7 +49,7 @@ impl Event {
     fn create(name: PCWSTR, manual: bool) -> Result<Event> {
         // SAFETY: `name` is null or a NUL-terminated string alive for the call.
         let handle = unsafe { CreateEventW(None, manual, false, name) };
-        handle.map(Event).context("criando um evento")
+        handle.map(Event).context(i18n::current().creating_event)
     }
 
     pub fn set(&self) {

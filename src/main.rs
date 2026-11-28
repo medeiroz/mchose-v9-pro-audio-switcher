@@ -26,7 +26,7 @@ fn main() {
         _ => tray::run(true),
     };
     if let Err(e) = result {
-        store::Store::new(store::Store::default_dir()).log(&format!("erro fatal: {e:#}"));
+        store::Store::new(store::Store::default_dir()).log(&format!("{}: {e:#}", i18n::current().fatal_error));
         std::process::exit(1);
     }
 }

@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 
-use crate::i18n;
+use crate::i18n::{self, Texts};
 use crate::model::{Device, Flow, Settings, Status};
 use crate::signal::Headset;
 use crate::store::{Store, SETTINGS, STATUS};
@@ -32,6 +32,7 @@ pub fn run() -> Result<()> {
     // Before the window library, so both agree on the COM apartment.
     CoreAudio::new()?;
     let ui = MainWindow::new()?;
+    set_labels(&ui, i18n::current());
     refresh(&ui);
     connect(&ui)?;
 
@@ -48,6 +49,16 @@ pub fn run() -> Result<()> {
     refresh_later(&ui.as_weak());
     ui.run()?;
     Ok(())
+}
+
+/// The texts of the window that never change.
+fn set_labels(ui: &MainWindow, t: &Texts) {
+    ui.set_label_headset(t.headset_label.into());
+    ui.set_label_auto_switch(t.auto_switch.into());
+    ui.set_label_when_off(t.when_off_use.into());
+    ui.set_label_speaker(t.speaker_label.into());
+    ui.set_label_microphone(t.microphone_label.into());
+    ui.set_label_autostart(t.autostart.into());
 }
 
 /// Asks the UI thread for a refresh, from any thread.

@@ -29,6 +29,7 @@ use windows::Win32::System::IO::{
 };
 
 use super::events::Event;
+use crate::i18n;
 use crate::signal::{self, Headset, Reading};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -275,7 +276,7 @@ fn watch_arrivals() -> Result<&'static Event> {
         )
     };
     if result != CR_SUCCESS {
-        bail!("não foi possível acompanhar a conexão do receptor (erro {})", result.0);
+        bail!((i18n::current().watching_receiver)(result.0));
     }
     Ok(event)
 }

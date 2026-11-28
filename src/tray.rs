@@ -54,7 +54,7 @@ pub fn run(open_window: bool) -> Result<()> {
 
     let mut tray = Tray::new(store, status_changed, settings.auto_switch)?;
     tray.publish();
-    tray.store.log("iniciado");
+    tray.store.log(i18n::current().started);
 
     let wake = Arc::new(Event::new()?);
     let (sender, receiver) = mpsc::channel();
@@ -183,9 +183,10 @@ struct Tray {
 
 impl Tray {
     fn new(store: Store, status_changed: Event, auto_switch: bool) -> Result<Tray> {
-        let open = MenuItem::new("Abrir", true, None);
-        let auto_switch = CheckMenuItem::new("Troca automática", true, auto_switch, None);
-        let quit = MenuItem::new("Sair", true, None);
+        let texts = i18n::current();
+        let open = MenuItem::new(texts.open, true, None);
+        let auto_switch = CheckMenuItem::new(texts.auto_switch, true, auto_switch, None);
+        let quit = MenuItem::new(texts.quit, true, None);
         let menu = Menu::new();
         menu.append(&open)?;
         menu.append(&auto_switch)?;
@@ -197,7 +198,7 @@ impl Tray {
             .with_icon(image(false)?)
             .with_tooltip(tooltip(&status))
             .build()
-            .context("criando o ícone na bandeja")?;
+            .context(texts.creating_tray_icon)?;
         Ok(Tray {
             store,
             status,
@@ -226,7 +227,9 @@ impl Tray {
 
     fn receiver_changed(&mut self, connected: bool) {
         self.status = Status { receiver: connected, ..Default::default() };
-        self.store.log(&format!("receptor: {}", status_text(&self.status, i18n::current())));
+        let texts = i18n::current();
+        let status = status_text(&self.status, texts);
+        self.store.log(&format!("{}: {status}", texts.receiver));
         self.publish();
     }
 
@@ -287,7 +290,7 @@ impl Tray {
                 let _ = unsafe { AllowSetForegroundWindow(child.id()) };
                 self.window = Some(child);
             }
-            Err(e) => self.store.log(&format!("abrindo a janela: {e}")),
+            Err(e) => self.store.log(&format!("{}: {e}", i18n::current().opening_window)),
         }
     }
 

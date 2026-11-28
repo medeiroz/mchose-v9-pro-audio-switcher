@@ -8,6 +8,8 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 
+use crate::i18n;
+
 pub const SETTINGS: &str = "settings.json";
 pub const MEMORY: &str = "memory.json";
 pub const STATUS: &str = "status.json";
@@ -41,14 +43,14 @@ impl Store {
 
     /// Replaces the file in one step, so the other process never reads half of it.
     pub fn save<T: Serialize>(&self, file: &str, value: &T) -> Result<()> {
-        std::fs::create_dir_all(&self.dir).context("criando a pasta de dados")?;
+        std::fs::create_dir_all(&self.dir).context(i18n::current().creating_data_folder)?;
         let tmp = self.dir.join(format!("{file}.{}.tmp", std::process::id()));
         std::fs::write(&tmp, serde_json::to_vec_pretty(value)?)?;
         std::fs::rename(&tmp, self.dir.join(file))
             .inspect_err(|_| {
                 let _ = std::fs::remove_file(&tmp);
             })
-            .with_context(|| format!("gravando {file}"))
+            .with_context(|| (i18n::current().writing)(file))
     }
 
     /// Appends a timestamped line. The file starts over when it reaches the

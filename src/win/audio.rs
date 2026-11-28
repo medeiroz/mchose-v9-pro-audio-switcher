@@ -14,6 +14,7 @@ use windows::Win32::System::Com::{
     STGM_READ,
 };
 
+use crate::i18n;
 use crate::model::{Device, Flow, Role};
 use crate::switching::AudioSystem;
 
@@ -64,7 +65,7 @@ fn enumerator() -> Result<IMMDeviceEnumerator> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
-            .context("abrindo o áudio do Windows")
+            .context(i18n::current().opening_audio)
     }
 }
 

@@ -9,7 +9,9 @@ use std::cell::Cell;
 
 use anyhow::{Context, Result};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTONULL};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONULL,
+};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetWindow, GetWindowLongW, GetWindowRect, IsZoomed, SetWindowPos,
@@ -27,6 +29,8 @@ use crate::store::{Store, WINDOW};
 const MARGIN: i32 = 8;
 /// How far below the top of the window its title bar surely is.
 const TITLE_BAR: i32 = 15;
+/// More than the invisible resize border Windows adds around a window.
+const FRAME: i32 = 16;
 
 /// A rectangle of the screen, in pixels.
 #[derive(Clone, Copy)]
@@ -38,18 +42,35 @@ pub struct Area {
 }
 
 /// Where a window of `size` opens: the saved position while the middle of its
-/// title bar is on a screen, otherwise the bottom right corner of `work`.
+/// title bar is on a screen, pulled into that screen if the window no longer
+/// fits there; otherwise the bottom right corner of `work`.
 pub fn position(
     saved: Option<Point>,
     (width, height): (i32, i32),
     work: Area,
-    on_screen: impl Fn(Point) -> bool,
+    screen_at: impl Fn(Point) -> Option<Area>,
 ) -> Point {
-    let reachable = |p: &Point| on_screen(Point { x: p.x + width / 2, y: p.y + TITLE_BAR });
-    saved.filter(reachable).unwrap_or(Point {
+    let restored = saved.and_then(|p| {
+        let screen = screen_at(Point { x: p.x + width / 2, y: p.y + TITLE_BAR })?;
+        Some(Point {
+            x: fit(p.x, width, screen.left, screen.right),
+            y: fit(p.y, height, screen.top, screen.bottom),
+        })
+    });
+    restored.unwrap_or(Point {
         x: (work.right - width - MARGIN).max(work.left),
         y: (work.bottom - height - MARGIN).max(work.top),
     })
+}
+
+/// One axis of a saved position: kept while the window is within the screen,
+/// give or take its invisible frame, and otherwise brought inside it.
+fn fit(at: i32, size: i32, start: i32, end: i32) -> i32 {
+    if (start - FRAME..=end - size + FRAME).contains(&at) {
+        at
+    } else {
+        at.clamp(start, (end - size).max(start))
+    }
 }
 
 /// The position to remember when a move or resize ends. A click on the title
@@ -127,6 +148,22 @@ fn corner(window: HWND) -> Option<Point> {
     Some(Point { x: rect.left, y: rect.top })
 }
 
+fn area(r: RECT) -> Area {
+    Area { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+}
+
+/// The work area (without the taskbar) of the monitor under a point; `None`
+/// when no monitor is there.
+fn work_area_at(p: Point) -> Option<Area> {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: the point is passed by value; `info` is a valid output that
+    // announces its size. A null monitor makes the second call fail.
+    unsafe {
+        let monitor = MonitorFromPoint(POINT { x: p.x, y: p.y }, MONITOR_DEFAULTTONULL);
+        GetMonitorInfoW(monitor, &mut info).as_bool().then(|| area(info.rcWork))
+    }
+}
+
 /// Moves the window to where it opens. On any failure it stays where it is.
 fn place(window: HWND) {
     let (mut rect, mut work) = (RECT::default(), RECT::default());
@@ -145,14 +182,9 @@ fn place(window: HWND) {
     if found.is_err() {
         return;
     }
-    let work = Area { left: work.left, top: work.top, right: work.right, bottom: work.bottom };
-    let on_screen = |p: Point| {
-        // SAFETY: the point is passed by value.
-        !unsafe { MonitorFromPoint(POINT { x: p.x, y: p.y }, MONITOR_DEFAULTTONULL) }.is_invalid()
-    };
     let saved = Store::new(Store::default_dir()).load(WINDOW);
     let size = (rect.right - rect.left, rect.bottom - rect.top);
-    let to = position(saved, size, work, on_screen);
+    let to = position(saved, size, area(work), work_area_at);
     // SAFETY: only moves the window.
     let _ = unsafe {
         let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
@@ -167,24 +199,51 @@ mod tests {
     const WORK: Area = Area { left: 0, top: 0, right: 1920, bottom: 1040 };
     const CORNER: Point = Point { x: 1432, y: 712 }; // 8 px from the right and bottom
 
+    /// A single screen with this work area, wherever the point is.
+    fn only(area: Area) -> impl Fn(Point) -> Option<Area> {
+        move |_| Some(area)
+    }
+
+    /// Where a 480 x 320 window saved at `x, y` opens on a single screen.
+    fn reopened(x: i32, y: i32, screen: Area) -> Point {
+        position(Some(Point { x, y }), (480, 320), screen, only(screen))
+    }
+
     #[test]
     fn opens_in_the_bottom_right_corner_until_dragged() {
-        assert_eq!(position(None, (480, 320), WORK, |_| true), CORNER);
+        assert_eq!(position(None, (480, 320), WORK, only(WORK)), CORNER);
     }
 
     #[test]
     fn a_remembered_position_holds_while_its_title_bar_is_on_a_screen() {
+        let left = Area { left: -1920, top: 0, right: 0, bottom: 1040 };
         let saved = Point { x: -1500, y: 100 };
         // the point tested is x + width / 2, y + 15
-        let title = |p| p == Point { x: -1260, y: 115 };
+        let title = |p| (p == Point { x: -1260, y: 115 }).then_some(left);
         assert_eq!(position(Some(saved), (480, 320), WORK, title), saved);
-        assert_eq!(position(Some(saved), (480, 320), WORK, |_| false), CORNER);
+        assert_eq!(position(Some(saved), (480, 320), WORK, |_| None), CORNER);
+    }
+
+    #[test]
+    fn a_window_that_no_longer_fits_is_pulled_back_into_its_screen() {
+        // saved on a larger resolution, past the right and bottom edges
+        let low = Area { left: 0, top: 0, right: 1280, bottom: 720 };
+        assert_eq!(reopened(900, 600, low), Point { x: 800, y: 400 });
+        assert_eq!(reopened(-200, -100, low), Point { x: 0, y: 0 });
+    }
+
+    #[test]
+    fn the_invisible_frame_may_cross_the_edges() {
+        // flush with an edge, Windows leaves the window's frame just outside it
+        assert_eq!(reopened(-7, 300, WORK), Point { x: -7, y: 300 });
+        assert_eq!(reopened(1447, 727, WORK), Point { x: 1447, y: 727 });
     }
 
     #[test]
     fn a_screen_smaller_than_the_window_keeps_the_top_left_visible() {
         let small = Area { left: 0, top: 0, right: 300, bottom: 200 };
-        assert_eq!(position(None, (480, 320), small, |_| true), Point { x: 0, y: 0 });
+        assert_eq!(position(None, (480, 320), small, only(small)), Point { x: 0, y: 0 });
+        assert_eq!(reopened(-100, 40, small), Point { x: 0, y: 0 });
     }
 
     #[test]

@@ -1,0 +1,198 @@
+//! Where the window opens: the bottom right corner, or where the user last
+//! dragged it.
+//!
+//! A hook on the window's own thread sees its messages: the window is moved just
+//! before it first shows, so it never jumps on screen, and its position is
+//! saved when the user lets go of it.
+
+use std::cell::Cell;
+
+use anyhow::{Context, Result};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTONULL};
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, GetWindow, GetWindowLongW, GetWindowRect, IsZoomed, SetWindowPos,
+    SetWindowsHookExW, SystemParametersInfoW, CWPSTRUCT, GWL_STYLE, GW_OWNER, HC_ACTION,
+    SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WH_CALLWNDPROC, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
+    WM_SHOWWINDOW, WS_CAPTION,
+};
+
+use crate::i18n;
+use crate::model::Point;
+use crate::store::{Store, WINDOW};
+
+/// Distance from the edges of the screen in the default corner.
+const MARGIN: i32 = 8;
+/// How far below the top of the window its title bar surely is.
+const TITLE_BAR: i32 = 15;
+
+/// A rectangle of the screen, in pixels.
+#[derive(Clone, Copy)]
+pub struct Area {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+/// Where a window of `size` opens: the saved position while the middle of its
+/// title bar is on a screen, otherwise the bottom right corner of `work`.
+pub fn position(
+    saved: Option<Point>,
+    (width, height): (i32, i32),
+    work: Area,
+    on_screen: impl Fn(Point) -> bool,
+) -> Point {
+    let reachable = |p: &Point| on_screen(Point { x: p.x + width / 2, y: p.y + TITLE_BAR });
+    saved.filter(reachable).unwrap_or(Point {
+        x: (work.right - width - MARGIN).max(work.left),
+        y: (work.bottom - height - MARGIN).max(work.top),
+    })
+}
+
+/// The position to remember when a move or resize ends. A click on the title
+/// bar, a resize that keeps the corner and a maximized window are not drags.
+pub fn dragged(before: Option<Point>, after: Point, maximized: bool) -> Option<Point> {
+    (!maximized && before.is_some_and(|before| before != after)).then_some(after)
+}
+
+thread_local! {
+    /// The window was already put in its place.
+    static PLACED: Cell<bool> = const { Cell::new(false) };
+    /// Where the window was when the user took hold of it.
+    static DRAG_START: Cell<Option<Point>> = const { Cell::new(None) };
+}
+
+/// Looks after the position of the window of this thread. Call it before the
+/// window shows; it lasts as long as the thread.
+pub fn remember() -> Result<()> {
+    // SAFETY: a hook on the calling thread alone needs no module handle.
+    unsafe { SetWindowsHookExW(WH_CALLWNDPROC, Some(on_message), None, GetCurrentThreadId()) }
+        .context(i18n::current().watching_window)?;
+    Ok(())
+}
+
+/// Called by Windows before a window of this thread receives a sent message.
+unsafe extern "system" fn on_message(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        // SAFETY: with HC_ACTION `lparam` points to the message being sent.
+        handle(unsafe { &*(lparam.0 as *const CWPSTRUCT) });
+    }
+    // SAFETY: the arguments are passed on as received.
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+fn handle(message: &CWPSTRUCT) {
+    let window = message.hwnd;
+    match message.message {
+        WM_SHOWWINDOW if message.wParam.0 != 0 && is_main(window) => {
+            if !PLACED.replace(true) {
+                place(window);
+            }
+        }
+        WM_ENTERSIZEMOVE if is_main(window) => DRAG_START.set(corner(window)),
+        WM_EXITSIZEMOVE if is_main(window) => {
+            let before = DRAG_START.take();
+            let Some(after) = corner(window) else { return };
+            // SAFETY: only asks about the window.
+            let maximized = unsafe { IsZoomed(window) }.as_bool();
+            if let Some(position) = dragged(before, after, maximized) {
+                let store = Store::new(Store::default_dir());
+                if let Err(e) = store.save(WINDOW, &Some(position)) {
+                    store.log(&format!("{e:#}"));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The app's window, as opposed to the helper windows the libraries create:
+/// it has a title bar and no owner. Its title may not be set yet.
+fn is_main(window: HWND) -> bool {
+    // SAFETY: plain queries about a window that is receiving a message.
+    unsafe {
+        let style = GetWindowLongW(window, GWL_STYLE) as u32;
+        style & WS_CAPTION.0 == WS_CAPTION.0 && GetWindow(window, GW_OWNER).is_err()
+    }
+}
+
+/// The top left corner of the window.
+fn corner(window: HWND) -> Option<Point> {
+    let mut rect = RECT::default();
+    // SAFETY: `rect` is a valid output.
+    unsafe { GetWindowRect(window, &mut rect) }.ok()?;
+    Some(Point { x: rect.left, y: rect.top })
+}
+
+/// Moves the window to where it opens. On any failure it stays where it is.
+fn place(window: HWND) {
+    let (mut rect, mut work) = (RECT::default(), RECT::default());
+    // SAFETY: both rectangles are valid outputs of the size each call writes.
+    // The work area is that of the primary monitor, without the taskbar.
+    let found = unsafe {
+        GetWindowRect(window, &mut rect).and_then(|()| {
+            SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                Some((&mut work as *mut RECT).cast()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+        })
+    };
+    if found.is_err() {
+        return;
+    }
+    let work = Area { left: work.left, top: work.top, right: work.right, bottom: work.bottom };
+    let on_screen = |p: Point| {
+        // SAFETY: the point is passed by value.
+        !unsafe { MonitorFromPoint(POINT { x: p.x, y: p.y }, MONITOR_DEFAULTTONULL) }.is_invalid()
+    };
+    let saved = Store::new(Store::default_dir()).load(WINDOW);
+    let size = (rect.right - rect.left, rect.bottom - rect.top);
+    let to = position(saved, size, work, on_screen);
+    // SAFETY: only moves the window.
+    let _ = unsafe {
+        let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+        SetWindowPos(window, None, to.x, to.y, 0, 0, flags)
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WORK: Area = Area { left: 0, top: 0, right: 1920, bottom: 1040 };
+    const CORNER: Point = Point { x: 1432, y: 712 }; // 8 px from the right and bottom
+
+    #[test]
+    fn opens_in_the_bottom_right_corner_until_dragged() {
+        assert_eq!(position(None, (480, 320), WORK, |_| true), CORNER);
+    }
+
+    #[test]
+    fn a_remembered_position_holds_while_its_title_bar_is_on_a_screen() {
+        let saved = Point { x: -1500, y: 100 };
+        // the point tested is x + width / 2, y + 15
+        let title = |p| p == Point { x: -1260, y: 115 };
+        assert_eq!(position(Some(saved), (480, 320), WORK, title), saved);
+        assert_eq!(position(Some(saved), (480, 320), WORK, |_| false), CORNER);
+    }
+
+    #[test]
+    fn a_screen_smaller_than_the_window_keeps_the_top_left_visible() {
+        let small = Area { left: 0, top: 0, right: 300, bottom: 200 };
+        assert_eq!(position(None, (480, 320), small, |_| true), Point { x: 0, y: 0 });
+    }
+
+    #[test]
+    fn only_a_real_drag_is_remembered() {
+        let (a, b) = (Point { x: 10, y: 10 }, Point { x: 50, y: 10 });
+        assert_eq!(dragged(Some(a), b, false), Some(b));
+        assert_eq!(dragged(Some(a), a, false), None, "a click on the title bar");
+        assert_eq!(dragged(Some(a), b, true), None, "maximized");
+        assert_eq!(dragged(None, b, false), None);
+    }
+}

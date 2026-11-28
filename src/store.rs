@@ -13,6 +13,7 @@ use crate::i18n;
 pub const SETTINGS: &str = "settings.json";
 pub const MEMORY: &str = "memory.json";
 pub const STATUS: &str = "status.json";
+pub const WINDOW: &str = "window.json";
 const LOG: &str = "app.log";
 pub const LOG_LIMIT: u64 = 200 * 1024;
 

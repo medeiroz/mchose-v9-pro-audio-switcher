@@ -43,6 +43,7 @@ pub struct Texts {
     pub creating_event: &'static str,
     pub watching_receiver: fn(u32) -> String,
     pub watching_sleep: fn(u32) -> String,
+    pub watching_window: &'static str,
 }
 
 pub static EN: Texts = Texts {
@@ -82,6 +83,7 @@ pub static EN: Texts = Texts {
     creating_event: "creating an event",
     watching_receiver: |code| format!("could not watch the receiver connection (error {code})"),
     watching_sleep: |code| format!("could not watch the PC going to sleep (error {code})"),
+    watching_window: "watching the window position",
 };
 
 pub static PT: Texts = Texts {
@@ -123,6 +125,7 @@ pub static PT: Texts = Texts {
         format!("não foi possível acompanhar a conexão do receptor (erro {code})")
     },
     watching_sleep: |code| format!("não foi possível acompanhar a suspensão do PC (erro {code})"),
+    watching_window: "acompanhando a posição da janela",
 };
 
 /// The primary language part of a Windows language identifier.

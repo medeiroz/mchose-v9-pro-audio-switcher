@@ -16,7 +16,7 @@ use crate::view::{choice_at, options, status_text};
 use crate::win::audio::{self, CoreAudio};
 use crate::win::autostart;
 use crate::win::events::{self, Event};
-use crate::win::title_icon;
+use crate::win::{placement, title_icon};
 
 slint::include_modules!();
 
@@ -47,6 +47,10 @@ pub fn run() -> Result<()> {
 
     // The first refresh ran before the window existed; this one finds it.
     refresh_later(&ui.as_weak());
+    // Without it the window still opens, only wherever Windows puts it.
+    if let Err(e) = placement::remember() {
+        Store::new(Store::default_dir()).log(&format!("{e:#}"));
+    }
     ui.run()?;
     Ok(())
 }

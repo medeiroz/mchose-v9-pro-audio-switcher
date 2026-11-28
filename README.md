@@ -11,8 +11,8 @@ off. The app listens to the receiver and switches the default devices for you.
 > Independent project, not affiliated with MCHOSE. Made and tested only with the **V9 PRO**
 > (receiver `VID_291D&PID_385D`); other models are not recognized.
 
-> The app and its installer are in Brazilian Portuguese. This page shows each label as it appears on
-> screen, followed by its meaning.
+The app and its installer follow the Windows display language: Portuguese when Windows is in
+Portuguese, English otherwise.
 
 ## Install
 
@@ -34,15 +34,17 @@ battery level.
 | Action | Result |
 |---|---|
 | Click the icon | Opens the window |
-| Right-click | **Abrir** (Open) · **Troca automática** (Automatic switching) · **Sair** (Quit) |
+| Right-click | **Open** · **Automatic switching** · **Quit** |
 
 In the window:
 
-- **Troca automática** (Automatic switching): turns switching on and off.
-- **Com o headset desligado, usar** (With the headset off, use): for the speaker (**Alto-falante**)
-  and for the microphone (**Microfone**), either **O que estava antes** (What was in use before, the
-  default) or a specific device.
-- **Iniciar com o Windows** (Start with Windows).
+- **Automatic switching:** turns switching on and off.
+- **With the headset off, use:** for the **Speaker** and for the **Microphone**, either
+  **What was in use before** (the default) or a specific device.
+- **Start with Windows**.
+
+The window opens in the bottom right corner of the screen. Once you drag it somewhere else, it opens
+where you left it.
 
 When the headset turns on, it becomes the default device. When it turns off, only the roles where it
 was the default are switched: whatever you picked by hand stays as it is.
@@ -71,7 +73,8 @@ icon. Nothing else is ever written to the receiver.
 Changing the default device relies on the Windows `IPolicyConfig` interface, which is undocumented.
 
 Files in `%APPDATA%\mchose-v9-pro-audio-switcher`: `settings.json` (your choices), `memory.json`
-(devices used before), `status.json` (current state) and `app.log` (signals and switches).
+(devices used before), `status.json` (current state), `window.json` (where you left the window) and
+`app.log` (signals and switches).
 
 ## Build
 

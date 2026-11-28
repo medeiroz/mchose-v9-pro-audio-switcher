@@ -11,6 +11,9 @@ mesmo desligado. O programa ouve o receptor e troca os dispositivos padrão por 
 > Projeto independente, sem vínculo com a MCHOSE. Feito e testado somente com o **V9 PRO**
 > (receptor `VID_291D&PID_385D`); outros modelos não são reconhecidos.
 
+O programa e o instalador seguem o idioma de exibição do Windows: português quando o Windows está em
+português, inglês nos demais casos.
+
 ## Instalar
 
 1. Baixe o `MchoseAudioSwitcher-Setup-<versão>.exe` da
@@ -40,6 +43,9 @@ Na janela:
   (padrão) ou um dispositivo específico.
 - **Iniciar com o Windows.**
 
+A janela abre no canto inferior direito da tela. Depois que você a arrasta para outro lugar, ela abre
+onde você a deixou.
+
 Quando o headset liga, ele vira o dispositivo padrão. Quando desliga, só são trocadas as funções em
 que ele era o padrão: o que você escolheu à mão continua como está.
 
@@ -67,7 +73,8 @@ mouse no ícone. Nada mais é escrito no receptor.
 A troca do dispositivo padrão usa a interface `IPolicyConfig` do Windows, que não é documentada.
 
 Arquivos em `%APPDATA%\mchose-v9-pro-audio-switcher`: `settings.json` (escolhas), `memory.json`
-(dispositivos usados antes), `status.json` (estado atual) e `app.log` (sinais e trocas).
+(dispositivos usados antes), `status.json` (estado atual), `window.json` (onde você deixou a janela) e
+`app.log` (sinais e trocas).
 
 ## Compilar
 

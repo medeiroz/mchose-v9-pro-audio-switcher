@@ -10,10 +10,12 @@ use crate::model::{Device, Flow, Settings, Status};
 use crate::signal::Headset;
 use crate::store::{Store, SETTINGS, STATUS};
 use crate::switching::AudioSystem;
+use crate::tray::WINDOW_TITLE;
 use crate::view::{choice_at, options, status_text};
 use crate::win::audio::{self, CoreAudio};
 use crate::win::autostart;
 use crate::win::events::{self, Event};
+use crate::win::title_icon;
 
 slint::include_modules!();
 
@@ -41,6 +43,8 @@ pub fn run() -> Result<()> {
     let weak = ui.as_weak();
     let _devices = audio::watch(move || refresh_later(&weak))?;
 
+    // The first refresh ran before the window existed; this one finds it.
+    refresh_later(&ui.as_weak());
     ui.run()?;
     Ok(())
 }
@@ -57,7 +61,9 @@ fn refresh(ui: &MainWindow) {
     let settings: Settings = store.load(SETTINGS);
     let status: Status = store.load(STATUS);
     ui.set_status(status_text(&status).into());
-    ui.set_headset_on(status.headset == Some(Headset::On));
+    let on = status.headset == Some(Headset::On);
+    ui.set_headset_on(on);
+    title_icon::set(WINDOW_TITLE, on);
     ui.set_auto_switch(settings.auto_switch);
     ui.set_autostart(autostart::is_enabled());
 

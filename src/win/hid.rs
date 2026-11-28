@@ -1,4 +1,5 @@
-//! Listens to the headset's USB receiver. Read only.
+//! Listens to the headset's USB receiver. The only thing ever written to it is
+//! the battery query, once per connection, to learn the current state.
 
 use std::ffi::c_void;
 use std::sync::mpsc::Sender;
@@ -13,10 +14,10 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, CR_SUCCESS, HCMNOTIFICATION,
 };
 use windows::Win32::Devices::HumanInterfaceDevice::HidD_GetHidGuid;
-use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE};
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, ReadFile, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    OPEN_EXISTING,
+    CreateFileW, ReadFile, WriteFile, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 
 use super::events::Event;
@@ -58,6 +59,11 @@ pub fn spawn_reader(tx: Sender<HidEvent>, wake: Arc<Event>) -> Result<()> {
             if !send(HidEvent::Connected) {
                 return;
             }
+            // Reports arrive only on changes, so ask for the current state. The
+            // answer is queued on the handle and read below. Without it the
+            // state is simply learned at the next change.
+            // SAFETY: a synchronous write from a static buffer.
+            let _ = unsafe { WriteFile(handle, Some(&signal::BATTERY_QUERY), None, None) };
             let mut report = [0u8; 64];
             loop {
                 let mut read = 0u32;
@@ -145,24 +151,42 @@ fn hid_paths() -> Vec<String> {
 
 fn open_receiver() -> Option<HANDLE> {
     let path = HSTRING::from(hid_paths().into_iter().find(|p| matches_receiver(p))?);
-    // SAFETY: the path outlives the call.
-    unsafe {
-        CreateFileW(
-            &path,
-            GENERIC_READ.0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
-            None,
-            OPEN_EXISTING,
-            FILE_FLAGS_AND_ATTRIBUTES(0),
-            None,
-        )
-    }
-    .ok()
+    let open = |access: u32| {
+        // SAFETY: the path outlives the call.
+        unsafe {
+            CreateFileW(
+                &path,
+                access,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                None,
+                OPEN_EXISTING,
+                FILE_FLAGS_AND_ATTRIBUTES(0),
+                None,
+            )
+        }
+        .ok()
+    };
+    // Without write access it can still listen, just not ask.
+    open(GENERIC_READ.0 | GENERIC_WRITE.0).or_else(|| open(GENERIC_READ.0))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs the receiver plugged in:
+    /// `cargo test reader_learns_the_state -- --ignored`.
+    #[test]
+    #[ignore = "needs the receiver"]
+    fn reader_learns_the_state_without_waiting_for_a_change() {
+        let wait = std::time::Duration::from_secs(2);
+        let (tx, rx) = std::sync::mpsc::channel();
+        spawn_reader(tx, Arc::new(Event::new().unwrap())).unwrap();
+        assert_eq!(rx.recv_timeout(wait), Ok(HidEvent::Connected));
+        let first = rx.recv_timeout(wait);
+        assert!(matches!(first, Ok(HidEvent::Report(_))), "{first:?}");
+        println!("{first:?}");
+    }
 
     #[test]
     fn receiver_path_matches_only_col05() {

@@ -56,7 +56,7 @@ A memória é gravada em disco e vale após reiniciar.
 
 | Situação | Resultado |
 |---|---|
-| Início do programa | Estado "aguardando sinal"; nada muda até o primeiro sinal do receptor |
+| Início do programa e reconexão do receptor | Pergunta o estado ao receptor e aplica a resposta; sem resposta, fica "aguardando sinal" e nada muda |
 | Troca automática desligada | Estado do headset continua visível; nenhuma troca; a memória não muda |
 | Troca automática religada | Passa a valer no próximo sinal |
 | Receptor desconectado | Estado "receptor não encontrado"; volta sozinho quando reconectado |
@@ -65,14 +65,17 @@ A memória é gravada em disco e vale após reiniciar.
 
 ### Sinais do receptor
 
-Receptor USB `VID_291D&PID_385D`, canal HID `MI_00&COL05`, relatórios de 64 bytes, somente leitura.
-Significado deduzido por observação em vários ciclos:
+Receptor USB `VID_291D&PID_385D`, canal HID `MI_00&COL05`, relatórios de 64 bytes. A única
+escrita é a consulta de bateria do app oficial (`55-65-01`), uma vez a cada conexão; a resposta vem
+como `55-65-<bateria>-<situação>`. Significado observado em vários ciclos e conferido no código web
+do app oficial:
 
 | Início | Estado |
 |---|---|
 | `55-65-00` | desligado |
+| `55-65-xx-1A` (adormecido) | desligado |
 | `55-11-01` | ligado |
-| `55-65-xx` (xx > 0) | ligado |
+| `55-65-xx` (xx > 0, outra situação) | ligado |
 
 Outras mensagens são ignoradas. Mensagens repetidas do mesmo estado não geram nova troca.
 

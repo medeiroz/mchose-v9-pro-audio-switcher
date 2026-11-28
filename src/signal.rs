@@ -13,10 +13,23 @@ pub enum Headset {
     Off,
 }
 
+/// The vendor app's battery query. The receiver answers right away with a
+/// `55 65 <level> <status>` report, so it also tells the current state.
+pub const BATTERY_QUERY: [u8; 64] = {
+    let mut report = [0; 64];
+    report[0] = 0x55;
+    report[1] = 0x65;
+    report[2] = 0x01;
+    report
+};
+
+/// Battery status byte of a headset that is off.
+const ASLEEP: u8 = 0x1A;
+
 /// The state carried by an input report, or `None` for unrelated reports.
 pub fn parse(report: &[u8]) -> Option<Headset> {
     match *report {
-        [0x55, 0x65, 0, ..] => Some(Headset::Off),
+        [0x55, 0x65, 0, ..] | [0x55, 0x65, _, ASLEEP, ..] => Some(Headset::Off),
         [0x55, 0x65, _, ..] | [0x55, 0x11, 1, ..] => Some(Headset::On),
         _ => None,
     }
@@ -74,6 +87,8 @@ mod tests {
         assert_eq!(parse(&[0x55, 0x65, 0x00, 0x1A]), Some(Headset::Off));
         assert_eq!(parse(&[0x55, 0x65, 0x64, 0x02]), Some(Headset::On));
         assert_eq!(parse(&[0x55, 0x11, 0x01, 0x00]), Some(Headset::On));
+        // status 0x1A is "asleep", whatever level comes with it
+        assert_eq!(parse(&[0x55, 0x65, 0x50, 0x1A]), Some(Headset::Off));
         for other in [&[0x55, 0x11, 0x00][..], &[0x54, 0x65, 0x00], &[0x55, 0x65], &[]] {
             assert_eq!(parse(other), None);
         }

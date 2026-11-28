@@ -299,7 +299,8 @@ fn show_window_of(process: u32) {
 }
 
 fn image(on: bool) -> Result<Icon> {
-    Ok(Icon::from_rgba(icon::rgba(on), icon::SIZE, icon::SIZE)?)
+    let size = icon::TRAY_SIZE;
+    Ok(Icon::from_rgba(icon::rgba(size, on), size, size)?)
 }
 
 fn tooltip(status: &Status) -> String {

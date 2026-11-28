@@ -317,3 +317,60 @@ fn image(on: bool) -> Result<Icon> {
 fn tooltip(status: &Status) -> String {
     format!("MCHOSE V9 PRO: {}", status_text(status))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetCursorPos, PostMessageW, SetCursorPos, WM_MOUSEMOVE, WM_TIMER,
+    };
+
+    /// Delivers messages for a while, counting the timer ticks of `window`.
+    fn pump_counting(window: HWND, time: Duration) -> u32 {
+        let (start, mut ticks, mut message) = (Instant::now(), 0, MSG::default());
+        while start.elapsed() < time {
+            // SAFETY: the standard message loop on this thread's own queue.
+            unsafe {
+                MsgWaitForMultipleObjectsEx(None, 5, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                    ticks += u32::from(message.message == WM_TIMER && message.hwnd == window);
+                    DispatchMessageW(&message);
+                }
+            }
+        }
+        ticks
+    }
+
+    /// The idle tray must not wake up, also after being hovered. Moves the mouse
+    /// pointer over a temporary icon for a moment:
+    /// `cargo test no_timer_is_left -- --ignored`.
+    #[test]
+    #[ignore = "moves the mouse pointer"]
+    fn no_timer_is_left_after_the_pointer_leaves_the_icon() {
+        /// The message `tray-icon` receives from the taskbar.
+        const CALLBACK: u32 = 6002;
+        let ms = Duration::from_millis;
+        let icon = TrayIconBuilder::new().with_icon(image(false).unwrap()).build().unwrap();
+        let window = HWND(icon.window_handle() as _);
+        pump_counting(window, ms(1500)); // the taskbar settles the new icon
+        let rect = icon.rect().expect("icon position");
+        let x = rect.position.x as i32 + rect.size.width as i32 / 2;
+        let y = rect.position.y as i32 + rect.size.height as i32 / 2;
+        let mut home = POINT::default();
+        // SAFETY: plain cursor and message calls; the pointer is put back.
+        unsafe {
+            GetCursorPos(&mut home).unwrap();
+            for step in [0, 1] {
+                SetCursorPos(x + step, y).unwrap();
+                let moved = LPARAM(WM_MOUSEMOVE as isize);
+                PostMessageW(Some(window), CALLBACK, WPARAM(0), moved).unwrap();
+                pump_counting(window, ms(5));
+            }
+            pump_counting(window, ms(150)); // the pointer rests on the icon
+            SetCursorPos(home.x, home.y).unwrap();
+        }
+        pump_counting(window, ms(200));
+        assert_eq!(pump_counting(window, ms(500)), 0, "ticks after the pointer left");
+    }
+}

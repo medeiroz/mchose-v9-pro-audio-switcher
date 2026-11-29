@@ -141,7 +141,7 @@ fn apply_first_run(store: &Store, settings: &mut Settings) {
     if settings.autostart_applied {
         return;
     }
-    if !autostart::is_enabled() {
+    if !autostart::is_registered() {
         if let Err(e) = autostart::set_enabled(true) {
             store.log(&format!("{e:#}"));
         }

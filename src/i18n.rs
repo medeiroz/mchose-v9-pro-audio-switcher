@@ -40,6 +40,7 @@ pub struct Texts {
     pub program_path: &'static str,
     pub enabling_autostart: &'static str,
     pub disabling_autostart: &'static str,
+    pub watching_autostart: &'static str,
     pub creating_event: &'static str,
     pub watching_receiver: fn(u32) -> String,
     pub watching_sleep: fn(u32) -> String,
@@ -80,6 +81,7 @@ pub static EN: Texts = Texts {
     program_path: "program path",
     enabling_autostart: "enabling start with Windows",
     disabling_autostart: "disabling start with Windows",
+    watching_autostart: "watching start with Windows",
     creating_event: "creating an event",
     watching_receiver: |code| format!("could not watch the receiver connection (error {code})"),
     watching_sleep: |code| format!("could not watch the PC going to sleep (error {code})"),
@@ -120,6 +122,7 @@ pub static PT: Texts = Texts {
     program_path: "caminho do programa",
     enabling_autostart: "registrando o início com o Windows",
     disabling_autostart: "removendo o início com o Windows",
+    watching_autostart: "acompanhando o início com o Windows",
     creating_event: "criando um evento",
     watching_receiver: |code| {
         format!("não foi possível acompanhar a conexão do receptor (erro {code})")

@@ -41,7 +41,8 @@ In the window:
 - **Automatic switching:** turns switching on and off.
 - **With the headset off, use:** for the **Speaker** and for the **Microphone**, either
   **What was in use before** (the default) or a specific device.
-- **Start with Windows**.
+- **Start with Windows**. It is the same switch as in Task Manager's startup apps: turn it off there
+  and the box is unchecked; check the box and it is on there again.
 
 The window opens in the bottom right corner of the screen. Once you drag it somewhere else, it opens
 where you left it.

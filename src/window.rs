@@ -44,6 +44,17 @@ pub fn run() -> Result<()> {
     });
     let weak = ui.as_weak();
     let _devices = audio::watch(move || refresh_later(&weak))?;
+    // Task Manager and Settings change it behind the window's back. Only the box
+    // is updated: other programs write there too, and the lists must stay put.
+    let weak = ui.as_weak();
+    let watching = autostart::watch(move || {
+        // Fails only while the window is closing.
+        let _ = weak.upgrade_in_event_loop(|ui| ui.set_autostart(autostart::is_enabled()));
+    });
+    // Without it the box is still right each time the window opens.
+    if let Err(e) = watching {
+        Store::new(Store::default_dir()).log(&format!("{e:#}"));
+    }
 
     // The first refresh ran before the window existed; this one finds it.
     refresh_later(&ui.as_weak());

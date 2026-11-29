@@ -41,7 +41,8 @@ Na janela:
 - **Troca automática:** liga e desliga a troca.
 - **Com o headset desligado, usar:** para o alto-falante e para o microfone, "O que estava antes"
   (padrão) ou um dispositivo específico.
-- **Iniciar com o Windows.**
+- **Iniciar com o Windows.** É a mesma chave dos aplicativos de inicialização do Gerenciador de
+  Tarefas: desative por lá e a caixa é desmarcada; marque a caixa e ele volta a ficar habilitado lá.
 
 A janela abre no canto inferior direito da tela. Depois que você a arrasta para outro lugar, ela abre
 onde você a deixou.

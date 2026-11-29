@@ -1,8 +1,8 @@
 <#
   Installs, upgrades and uninstalls silently, failing on any broken expectation.
   Made for the release runner. On a real machine pass -Local: it refuses to run
-  over an existing installation and puts "start with Windows" back afterwards,
-  but it does stop a running copy of the app.
+  over an existing installation and puts "start with Windows", with its Task
+  Manager switch, back afterwards, but it does stop a running copy of the app.
 
   Usage:  ./installer/test.ps1 -Setup target/installer/MchoseAudioSwitcher-Setup-0.1.0.exe
 #>
@@ -17,13 +17,22 @@ $dir = "$env:LOCALAPPDATA\Programs\MCHOSE V9 PRO Audio Switcher"
 $exe = "$dir\$name.exe"
 $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MCHOSE V9 PRO Audio Switcher.lnk"
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+# Where Task Manager marks an entry as switched off.
+$approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
 $value = 'MchoseAudioSwitcher'
 $command = "`"$exe`" --tray"
 $marker = "$env:APPDATA\$name\installer-test.tmp"
+[byte[]]$off = @(3) + @(0) * 11
 
 function Get-Autostart { (Get-ItemProperty $run -Name $value -ErrorAction SilentlyContinue).$value }
 function Set-Autostart($text) { Set-ItemProperty $run -Name $value -Value $text }
 function Remove-Autostart { Remove-ItemProperty $run -Name $value -ErrorAction SilentlyContinue }
+function Get-Mark { (Get-ItemProperty $approved -Name $value -ErrorAction SilentlyContinue).$value }
+function Set-Mark([byte[]]$bytes) {
+    if (-not (Test-Path $approved)) { New-Item $approved -Force | Out-Null }
+    New-ItemProperty $approved -Name $value -Value $bytes -PropertyType Binary -Force | Out-Null
+}
+function Remove-Mark { Remove-ItemProperty $approved -Name $value -ErrorAction SilentlyContinue }
 function Get-Installed { Get-Process $name -ErrorAction SilentlyContinue | Where-Object Path -eq $exe }
 function Assert-That($condition, $what) {
     if (-not $condition) { throw "FAILED: $what" }
@@ -45,13 +54,22 @@ function Start-App {
 
 if (Test-Path $exe) { throw "already installed in $dir; uninstall it first" }
 $before = Get-Autostart
+$markBefore = Get-Mark
 try {
     Remove-Autostart
+    # Left behind by an earlier installation that Task Manager had switched off.
+    Set-Mark $off
     Write-Host '--- fresh install'
     Install-App
     Assert-That (Test-Path $exe) 'the program is installed'
     Assert-That (Test-Path $shortcut) 'the Start menu shortcut exists'
     Assert-That ((Get-Autostart) -eq $command) 'start with Windows is on and points to it'
+    Assert-That ($null -eq (Get-Mark)) 'an old switch-off is cleared'
+
+    Write-Host '--- upgrade with start with Windows switched off in Task Manager'
+    Set-Mark $off
+    Install-App
+    Assert-That ((Get-Mark)[0] -eq 3) 'it stays switched off'
 
     Write-Host '--- upgrade with start with Windows switched off'
     Remove-Autostart
@@ -79,6 +97,7 @@ try {
     Assert-That (-not (Test-Path $exe)) 'the program is gone'
     Assert-That (-not (Get-Installed)) 'no process is left'
     Assert-That ($null -eq (Get-Autostart)) 'start with Windows is removed'
+    Assert-That ($null -eq (Get-Mark)) 'the Task Manager switch-off is removed'
     Assert-That (-not (Test-Path $shortcut)) 'the shortcut is gone'
     Assert-That (Test-Path $marker) 'user data is kept'
     Write-Host 'installer: all checks passed'
@@ -90,4 +109,5 @@ try {
         Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
     }
     if ($before) { Set-Autostart $before } else { Remove-Autostart }
+    if ($markBefore) { Set-Mark $markBefore } else { Remove-Mark }
 }

@@ -49,8 +49,10 @@ Filename: "{app}\{#ExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flag
 [Code]
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
-  { Shared with src/win/autostart.rs. }
+  { Shared with src/win/autostart.rs, like the key below, where Task Manager
+    marks an entry as switched off. }
   RunValue = 'MchoseAudioSwitcher';
+  ApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7D3F0A2-5C4E-4B8B-9E1A-2F6C8D1A7E54}_is1';
 
 var
@@ -74,12 +76,15 @@ begin
   Result := '';
 end;
 
-{ A new installation starts with Windows. An upgrade keeps the user's choice,
-  pointing it at this copy. }
+{ A new installation starts with Windows, even if an earlier one was switched
+  off. An upgrade keeps the user's choice, pointing it at this copy. }
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and
-     (not Upgrading or RegValueExists(HKCU, RunKey, RunValue)) then
+  if CurStep <> ssPostInstall then
+    exit;
+  if not Upgrading then
+    RegDeleteValue(HKCU, ApprovedKey, RunValue);
+  if not Upgrading or RegValueExists(HKCU, RunKey, RunValue) then
     RegWriteStringValue(HKCU, RunKey, RunValue,
       '"' + ExpandConstant('{app}\{#ExeName}') + '" --tray');
 end;
@@ -91,5 +96,6 @@ begin
   begin
     StopApp;
     RegDeleteValue(HKCU, RunKey, RunValue);
+    RegDeleteValue(HKCU, ApprovedKey, RunValue);
   end;
 end;

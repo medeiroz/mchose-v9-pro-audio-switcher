@@ -22,7 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::i18n;
 use crate::icon;
-use crate::model::{Memory, Settings, Status};
+use crate::model::{Light, Memory, Settings, Status};
 use crate::signal::{Debouncer, Headset};
 use crate::store::{Store, MEMORY, SETTINGS, STATUS};
 use crate::switching;
@@ -195,7 +195,7 @@ impl Tray {
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
-            .with_icon(image(false)?)
+            .with_icon(image(status.light())?)
             .with_tooltip(tooltip(&status))
             .build()
             .context(texts.creating_tray_icon)?;
@@ -214,8 +214,7 @@ impl Tray {
 
     /// Shows the status on the icon and hands it to the window.
     fn publish(&self) {
-        let on = self.status.headset == Some(Headset::On);
-        if let Ok(image) = image(on) {
+        if let Ok(image) = image(self.status.light()) {
             let _ = self.icon.set_icon(Some(image));
         }
         let _ = self.icon.set_tooltip(Some(tooltip(&self.status)));
@@ -319,9 +318,9 @@ fn show_window_of(process: u32) {
     }
 }
 
-fn image(on: bool) -> Result<Icon> {
+fn image(light: Light) -> Result<Icon> {
     let size = icon::TRAY_SIZE;
-    Ok(Icon::from_rgba(icon::rgba(size, on), size, size)?)
+    Ok(Icon::from_rgba(icon::rgba(size, light), size, size)?)
 }
 
 fn tooltip(status: &Status) -> String {
@@ -361,7 +360,8 @@ mod tests {
         /// The message `tray-icon` receives from the taskbar.
         const CALLBACK: u32 = 6002;
         let ms = Duration::from_millis;
-        let icon = TrayIconBuilder::new().with_icon(image(false).unwrap()).build().unwrap();
+        let grey = image(Light::Unknown).unwrap();
+        let icon = TrayIconBuilder::new().with_icon(grey).build().unwrap();
         let window = HWND(icon.window_handle() as _);
         pump_counting(window, ms(1500)); // the taskbar settles the new icon
         let rect = icon.rect().expect("icon position");

@@ -146,7 +146,33 @@ pub struct Status {
     pub battery: Option<u8>,
 }
 
+/// What the color of the status says, wherever the status is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Light {
+    /// No receiver, or no signal from it yet.
+    Unknown,
+    Off,
+    /// On, with more than half the battery or a level not yet known.
+    On,
+    /// On, with the battery at half or less.
+    Half,
+    /// On, with the battery running low.
+    Low,
+}
+
 impl Status {
+    pub fn light(&self) -> Light {
+        match (self.receiver, self.headset) {
+            (true, Some(Headset::Off)) => Light::Off,
+            (true, Some(Headset::On)) => match self.battery {
+                Some(0..=20) => Light::Low,
+                Some(21..=50) => Light::Half,
+                _ => Light::On,
+            },
+            _ => Light::Unknown,
+        }
+    }
+
     /// Takes the level from a reading; true when it changed.
     pub fn update_battery(&mut self, reading: Reading) -> bool {
         let battery = match reading.headset {
@@ -171,6 +197,28 @@ mod tests {
         assert_eq!(status.battery, Some(80));
         assert!(status.update_battery(Reading { headset: Headset::Off, battery: None }));
         assert_eq!(status.battery, None);
+    }
+
+    #[test]
+    fn the_light_follows_the_state_and_the_battery() {
+        let light = |receiver, headset, battery| {
+            Status { receiver, headset, battery, error: None }.light()
+        };
+        assert_eq!(light(false, None, None), Light::Unknown);
+        assert_eq!(light(true, None, None), Light::Unknown, "no signal yet");
+        assert_eq!(light(true, Some(Headset::Off), None), Light::Off);
+        let on = |battery| light(true, Some(Headset::On), battery);
+        assert_eq!(on(None), Light::On, "level not known");
+        for (level, expected) in [
+            (100, Light::On),
+            (51, Light::On),
+            (50, Light::Half),
+            (21, Light::Half),
+            (20, Light::Low),
+            (0, Light::Low),
+        ] {
+            assert_eq!(on(Some(level)), expected, "{level}%");
+        }
     }
 
     #[test]

@@ -35,7 +35,8 @@ export component MainWindow inherits Window {
     in property <string> label-autostart;
 
     in property <string> status;
-    in property <bool> headset-on;
+    // The color of the state, from `src/icon.rs`.
+    in property <color> status-color;
     in property <string> error;
     in-out property <bool> auto-switch;
     in-out property <bool> autostart;
@@ -61,7 +62,7 @@ export component MainWindow inherits Window {
             Text {
                 text: "●";
                 font-size: 15px;
-                color: root.headset-on ? #2ecc71 : #969696;
+                color: root.status-color;
             }
             Text { text: root.status; font-size: 15px; }
         }

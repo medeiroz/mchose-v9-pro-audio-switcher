@@ -28,8 +28,17 @@ your settings stay in `%APPDATA%\mchose-v9-pro-audio-switcher`.
 
 ## Use
 
-The tray icon is **green** with the headset on and **gray** with it off. Hover over it to see the
-battery level.
+The color of the tray icon, repeated in the window, tells the state of the headset:
+
+| Color | Headset |
+|---|---|
+| **Red** | Off |
+| **Green** | On, battery above 50% or not yet reported |
+| **Blue** | On, battery at 50% or less |
+| **Yellow** | On, battery at 20% or less |
+| **Gray** | Unknown: no receiver, or no signal from it yet |
+
+Hover over the icon to see the battery level.
 
 | Action | Result |
 |---|---|

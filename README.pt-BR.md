@@ -28,8 +28,17 @@ Windows; suas configurações ficam em `%APPDATA%\mchose-v9-pro-audio-switcher`.
 
 ## Usar
 
-O ícone na bandeja fica **verde** com o headset ligado e **cinza** com ele desligado. Passe o mouse
-para ver a bateria.
+A cor do ícone na bandeja, repetida na janela, mostra o estado do headset:
+
+| Cor | Headset |
+|---|---|
+| **Vermelho** | Desligado |
+| **Verde** | Ligado, bateria acima de 50% ou ainda não informada |
+| **Azul** | Ligado, bateria com 50% ou menos |
+| **Amarelo** | Ligado, bateria com 20% ou menos |
+| **Cinza** | Desconhecido: sem receptor, ou ainda sem sinal dele |
+
+Passe o mouse sobre o ícone para ver a bateria.
 
 | Ação | Resultado |
 |---|---|

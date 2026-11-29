@@ -46,11 +46,12 @@ pub fn encode(images: &[(u32, Vec<u8>)]) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::icon;
+    use crate::model::Light;
 
     const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/app.ico");
 
     fn drawn() -> Vec<u8> {
-        encode(&SIZES.map(|size| (size, icon::rgba(size, true))))
+        encode(&SIZES.map(|size| (size, icon::rgba(size, Light::On))))
     }
 
     #[test]

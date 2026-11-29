@@ -13,16 +13,18 @@ use windows::Win32::UI::WindowsAndMessaging::{
     ICON_SMALL, WM_SETICON,
 };
 
+use crate::model::Light;
+
 thread_local! {
     /// The icon in use, so it is rebuilt only when the state changes.
-    static CURRENT: Cell<Option<(bool, HICON)>> = const { Cell::new(None) };
+    static CURRENT: Cell<Option<(Light, HICON)>> = const { Cell::new(None) };
 }
 
 /// Puts the icon for the headset state on the window called `title`. Does
 /// nothing while this process has no such window yet. UI thread only.
-pub fn set(title: PCWSTR, on: bool) {
+pub fn set(title: PCWSTR, light: Light) {
     let previous = CURRENT.get();
-    if previous.is_some_and(|(applied, _)| applied == on) {
+    if previous.is_some_and(|(applied, _)| applied == light) {
         return;
     }
     // SAFETY: plain window calls; the pixel buffers have the size announced.
@@ -34,7 +36,7 @@ pub fn set(title: PCWSTR, on: bool) {
             return;
         }
         const SIZE: u32 = 64;
-        let pixels = bgra(crate::icon::rgba(SIZE, on));
+        let pixels = bgra(crate::icon::rgba(SIZE, light));
         // With 32 bits per pixel the alpha channel does the masking.
         let mask = [0u8; (SIZE * SIZE / 8) as usize];
         let size = SIZE as i32;
@@ -48,7 +50,7 @@ pub fn set(title: PCWSTR, on: bool) {
         if let Some((_, old)) = previous {
             let _ = DestroyIcon(old);
         }
-        CURRENT.set(Some((on, icon)));
+        CURRENT.set(Some((light, icon)));
     }
 }
 

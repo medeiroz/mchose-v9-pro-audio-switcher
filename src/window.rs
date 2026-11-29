@@ -7,8 +7,8 @@ use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 
 use crate::i18n::{self, Texts};
+use crate::icon;
 use crate::model::{Device, Flow, Settings, Status};
-use crate::signal::Headset;
 use crate::store::{Store, SETTINGS, STATUS};
 use crate::switching::AudioSystem;
 use crate::tray::WINDOW_TITLE;
@@ -89,9 +89,10 @@ fn refresh(ui: &MainWindow) {
     let status: Status = store.load(STATUS);
     let texts = i18n::current();
     ui.set_status(status_text(&status, texts).into());
-    let on = status.headset == Some(Headset::On);
-    ui.set_headset_on(on);
-    title_icon::set(WINDOW_TITLE, on);
+    let light = status.light();
+    let [red, green, blue] = icon::color(light);
+    ui.set_status_color(slint::Color::from_rgb_u8(red, green, blue));
+    title_icon::set(WINDOW_TITLE, light);
     ui.set_auto_switch(settings.auto_switch);
     ui.set_autostart(autostart::is_enabled());
 

@@ -47,6 +47,9 @@ pub struct Texts {
     pub watching_window: &'static str,
     pub reading: fn(&str) -> String,
     pub computing_hash: &'static str,
+    pub fetching: fn(&str) -> String,
+    pub response_too_large: &'static str,
+    pub response_incomplete: &'static str,
 }
 
 pub static EN: Texts = Texts {
@@ -90,6 +93,9 @@ pub static EN: Texts = Texts {
     watching_window: "watching the window position",
     reading: |file| format!("reading {file}"),
     computing_hash: "computing the SHA-256",
+    fetching: |url| format!("downloading {url}"),
+    response_too_large: "the response is too large",
+    response_incomplete: "the response ended early",
 };
 
 pub static PT: Texts = Texts {
@@ -135,6 +141,9 @@ pub static PT: Texts = Texts {
     watching_window: "acompanhando a posição da janela",
     reading: |file| format!("lendo {file}"),
     computing_hash: "calculando o SHA-256",
+    fetching: |url| format!("baixando {url}"),
+    response_too_large: "a resposta é grande demais",
+    response_incomplete: "a resposta terminou antes do fim",
 };
 
 /// The primary language part of a Windows language identifier.

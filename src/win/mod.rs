@@ -6,6 +6,8 @@ pub mod events;
 #[allow(dead_code)]
 pub mod hash;
 pub mod hid;
+#[allow(dead_code)]
+pub mod http;
 pub mod placement;
 pub mod power;
 #[allow(dead_code)]

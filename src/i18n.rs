@@ -65,13 +65,9 @@ pub struct Texts {
     pub installer_hash_missing: &'static str,
     pub installer_hash_mismatch: &'static str,
     pub starting_installer: fn(&str) -> String,
-    // Read by the update check of the tasks that follow; drop the allows then.
-    #[allow(dead_code)]
     pub updates_checking: &'static str,
-    #[allow(dead_code)]
     pub update_found: fn(&str) -> String,
     pub update_failed: &'static str,
-    #[allow(dead_code)]
     pub update_installed_silently: &'static str,
 }
 
@@ -99,7 +95,7 @@ pub static EN: Texts = Texts {
     microphone_label: "Microphone",
     autostart: "Start with Windows",
     check_updates: "Check for updates",
-    auto_update: "Install updates automatically",
+    auto_update: "Update automatically",
     update_available: |new, current| {
         format!("Version {new} is available. You are using version {current}.")
     },
@@ -164,8 +160,8 @@ pub static PT: Texts = Texts {
     speaker_label: "Alto-falante",
     microphone_label: "Microfone",
     autostart: "Iniciar com o Windows",
-    check_updates: "Procurar atualizações",
-    auto_update: "Instalar atualizações automaticamente",
+    check_updates: "Verificar atualizações",
+    auto_update: "Atualizar automaticamente",
     update_available: |new, current| {
         format!("A versão {new} está disponível. Você está usando a versão {current}.")
     },

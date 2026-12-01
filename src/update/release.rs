@@ -49,7 +49,7 @@ pub fn current() -> Option<Version> {
 }
 
 /// A stable release with an installer we are willing to download.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     pub version: Version,
     pub url: String,

@@ -126,7 +126,9 @@ export component MainWindow inherits Window {
 // The window of the short-lived `--update` process; the texts come from
 // `src/i18n.rs`, filled by `src/update/popup.rs`.
 export component UpdateWindow inherits Window {
-    title: "MCHOSE V9 PRO";
+    // Distinct from the main window, which tray.rs and title_icon.rs find by
+    // its exact title.
+    title: "MCHOSE V9 PRO - Update";
     preferred-width: 420px;
     min-width: 360px;
 

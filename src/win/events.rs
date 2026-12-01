@@ -15,6 +15,8 @@ use crate::i18n;
 pub const TRAY_MUTEX: &str = r"Local\MchoseAudioSwitcher.Tray";
 /// Held by the one window process.
 pub const WINDOW_MUTEX: &str = r"Local\MchoseAudioSwitcher.Window";
+/// Held by the one `--update` process.
+pub const UPDATE_MUTEX: &str = r"Local\MchoseAudioSwitcher.Update";
 /// Window to tray: settings.json changed.
 pub const SETTINGS_CHANGED: &str = r"Local\MchoseAudioSwitcher.SettingsChanged";
 /// Tray to window: status.json or the settings changed.

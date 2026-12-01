@@ -8,10 +8,14 @@ fn main() {
 fn windows_resource() {
     println!("cargo:rerun-if-env-changed=APP_VERSION");
     println!("cargo:rerun-if-changed=assets/app.ico");
+    let release = std::env::var("APP_VERSION").ok().filter(|v| !v.is_empty());
+    // Lets the program know it is a release build (`option_env!("APP_VERSION")`).
+    if let Some(release) = &release {
+        println!("cargo:rustc-env=APP_VERSION={release}");
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-    let release = std::env::var("APP_VERSION").ok().filter(|v| !v.is_empty());
     let version = release.clone().unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
     let mut parts = version.split('.').map(|part| {
         part.parse::<u16>().unwrap_or_else(|_| panic!("invalid version '{version}'"))

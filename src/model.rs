@@ -81,6 +81,10 @@ pub struct Settings {
     pub microphone: Choice,
     /// "Start with Windows" was already turned on once, on the first run.
     pub autostart_applied: bool,
+    /// Look for a newer release on GitHub.
+    pub check_updates: bool,
+    /// Install a newer release without asking.
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -90,6 +94,8 @@ impl Default for Settings {
             speaker: Choice::Previous,
             microphone: Choice::Previous,
             autostart_applied: false,
+            check_updates: true,
+            auto_update: false,
         }
     }
 }
@@ -234,8 +240,19 @@ mod tests {
                 speaker: Choice::Previous,
                 microphone: Choice::Device(mic),
                 autostart_applied: true,
+                check_updates: true,
+                auto_update: false,
             }
         );
+    }
+
+    #[test]
+    fn old_settings_get_the_update_defaults() {
+        let json = r#"{"auto_switch":false,"speaker":"Previous",
+            "microphone":{"Device":{"id":"m","name":"Mic"}},"autostart_applied":true}"#;
+        let saved: Settings = serde_json::from_str(json).unwrap();
+        assert!(saved.check_updates);
+        assert!(!saved.auto_update);
     }
 
     #[test]

@@ -12,13 +12,19 @@ use windows::Win32::Foundation::HANDLE;
 
 use crate::i18n;
 use crate::store::Store;
+use crate::update::schedule;
 use crate::update::EXIT_RETRY;
 use crate::win::timer::WaitableTimer;
 
 /// From the tray's start (or the option being turned on) to the first check.
 pub const FIRST_DELAY: Duration = Duration::from_secs(5 * 60);
-/// Between two checks; `--update` itself skips a day already checked.
-pub const PERIOD: Duration = Duration::from_secs(24 * 60 * 60);
+/// Between two checks: a day plus a margin. `--update` skips a check less
+/// than a full day old, and it records the check a few seconds after the timer
+/// fired (the process starts, GitHub answers); exactly a day later it would
+/// find the day not quite over and the next try would be another day away.
+pub const PERIOD: Duration = Duration::from_secs(schedule::DAY + PERIOD_MARGIN);
+/// The margin in `PERIOD`, in seconds: ten minutes.
+const PERIOD_MARGIN: u64 = 10 * 60;
 /// After a failed check that may be retried today.
 pub const RETRY: Duration = Duration::from_secs(60 * 60);
 
@@ -150,10 +156,17 @@ mod tests {
     }
 
     #[test]
-    fn the_delays_are_five_minutes_a_day_and_an_hour() {
+    fn the_first_delay_and_the_retry_are_five_minutes_and_an_hour() {
         assert_eq!(FIRST_DELAY, Duration::from_secs(300));
-        assert_eq!(PERIOD, Duration::from_secs(86_400));
         assert_eq!(RETRY, Duration::from_secs(3_600));
+    }
+
+    #[test]
+    fn the_period_is_a_little_longer_than_the_day_update_waits_for() {
+        let day = Duration::from_secs(schedule::DAY);
+        assert!(PERIOD > day, "a timer firing a moment early would skip a whole day");
+        assert!(PERIOD - day >= Duration::from_secs(5 * 60), "margin of at least a few minutes");
+        assert!(PERIOD - day <= Duration::from_secs(60 * 60), "still about once a day");
     }
 
     #[test]

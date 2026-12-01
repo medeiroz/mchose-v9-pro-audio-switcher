@@ -50,7 +50,8 @@ barato, mas não tem progresso e deixaria o download em silêncio.
 ### Quando
 
 - A bandeja cria um *waitable timer* e o põe na lista de handles de espera que já tem. Ele dispara
-  **5 min depois de abrir** e depois **a cada 24 h** enquanto o programa estiver aberto.
+  **5 min depois de abrir** e depois **a cada 24 h** (mais uma margem de 10 min, para a consulta
+  nunca cair no dia seguinte por poucos segundos) enquanto o programa estiver aberto.
 - Ao disparar, a bandeja abre `exe --update`, a menos que "Verificar atualizações" esteja desligado.
 - O dia da última consulta fica em `%APPDATA%\mchose-v9-pro-audio-switcher\update.json`
   (`last_check` em segundos Unix). O `--update` sai sem consultar se a última consulta tem menos de

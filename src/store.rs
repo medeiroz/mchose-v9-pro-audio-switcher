@@ -14,7 +14,6 @@ pub const SETTINGS: &str = "settings.json";
 pub const MEMORY: &str = "memory.json";
 pub const STATUS: &str = "status.json";
 pub const WINDOW: &str = "window.json";
-#[allow(dead_code)] // used once the updater is wired in
 pub const UPDATE: &str = "update.json";
 const LOG: &str = "app.log";
 pub const LOG_LIMIT: u64 = 200 * 1024;

@@ -99,7 +99,8 @@ try {
             if ($new) { break }
             Start-Sleep -Milliseconds 500
         } while ($clock.Elapsed.TotalSeconds -lt 15)
-        Assert-That ($new.Count -gt 0) 'the app was closed and opened again'
+        Assert-That (-not (Get-Installed | Where-Object { $_.Id -in $old })) 'the running app was closed'
+        Assert-That ($new.Count -gt 0) 'the app was opened again'
     } else {
         Install-App -Extra '/RELAUNCH=1'
         Write-Warning 'the app does not stay running here; the reopen check is skipped'

@@ -15,6 +15,8 @@ mod signal;
 mod store;
 mod switching;
 mod tray;
+#[allow(dead_code)] // removed once the updater is wired in
+mod update;
 mod view;
 mod win;
 mod window;

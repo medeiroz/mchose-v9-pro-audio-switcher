@@ -23,7 +23,8 @@ português, inglês nos demais casos.
 O instalador não é assinado: se o Windows mostrar o aviso do SmartScreen, clique em
 "Mais informações" e depois em "Executar assim mesmo".
 
-Para atualizar, instale a versão nova por cima. Para remover, use "Aplicativos instalados" do
+Para atualizar à mão, instale a versão nova por cima (o programa também pode fazer isso, veja
+[Atualizações](#atualizações)). Para remover, use "Aplicativos instalados" do
 Windows; suas configurações ficam em `%APPDATA%\mchose-v9-pro-audio-switcher`.
 
 ## Usar
@@ -59,6 +60,24 @@ onde você a deixou.
 Quando o headset liga, ele vira o dispositivo padrão. Quando desliga, só são trocadas as funções em
 que ele era o padrão: o que você escolheu à mão continua como está.
 
+## Atualizações
+
+Duas caixas na janela:
+
+- **Verificar atualizações** (ligada por padrão): cerca de 5 minutos depois de o programa abrir, e
+  depois uma vez por dia, ele consulta no GitHub a versão mais recente. Se houver versão nova, um
+  popup oferece "Atualizar agora" ou "Depois"; "Depois" pergunta de novo no dia seguinte.
+- **Atualizar automaticamente** (desligada por padrão, e só disponível com a primeira marcada): sem
+  popup. O programa baixa o instalador, instala em segundo plano e se reabre; o ícone da bandeja
+  some por alguns segundos.
+
+Nos dois casos, o instalador baixado é conferido contra o hash SHA-256 que o GitHub publica junto
+com a versão, e não é executado se os dois forem diferentes. Uma versão sem esse hash nunca é
+instalada sozinha: o popup oferece a página de download.
+
+Como na instalação manual, o instalador não é assinado. Uma consulta que falha (sem rede, por
+exemplo) é repetida uma hora depois, no máximo três vezes por dia.
+
 ## Consumo
 
 O processo da bandeja usa cerca de 2 MB de memória privada e nada de processador enquanto parado:
@@ -83,8 +102,9 @@ mouse no ícone. Nada mais é escrito no receptor.
 A troca do dispositivo padrão usa a interface `IPolicyConfig` do Windows, que não é documentada.
 
 Arquivos em `%APPDATA%\mchose-v9-pro-audio-switcher`: `settings.json` (escolhas), `memory.json`
-(dispositivos usados antes), `status.json` (estado atual), `window.json` (onde você deixou a janela) e
-`app.log` (sinais e trocas).
+(dispositivos usados antes), `status.json` (estado atual), `window.json` (onde você deixou a
+janela), `update.json` (quando as atualizações foram verificadas) e `app.log` (sinais, trocas e
+atualizações).
 
 ## Compilar
 

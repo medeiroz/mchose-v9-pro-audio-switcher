@@ -23,7 +23,8 @@ Portuguese, English otherwise.
 The installer is not signed: if Windows shows the SmartScreen warning, click "More info" and then
 "Run anyway".
 
-To update, install the new version over the old one. To remove it, use "Installed apps" in Windows;
+To update by hand, install the new version over the old one (the app can also do it, see
+[Updates](#updates)). To remove it, use "Installed apps" in Windows;
 your settings stay in `%APPDATA%\mchose-v9-pro-audio-switcher`.
 
 ## Use
@@ -59,6 +60,24 @@ where you left it.
 When the headset turns on, it becomes the default device. When it turns off, only the roles where it
 was the default are switched: whatever you picked by hand stays as it is.
 
+## Updates
+
+Two boxes in the window:
+
+- **Check for updates** (on by default): about 5 minutes after the app opens, and then once a day,
+  it asks GitHub for the latest release. When there is a newer version, a popup offers
+  **Update now** or **Later**; "Later" asks again the next day.
+- **Update automatically** (off by default, and only available while the first box is checked):
+  no popup. The app downloads the installer, installs it in the background and reopens itself; the
+  tray icon disappears for a few seconds.
+
+Either way, the downloaded installer is checked against the SHA-256 digest that GitHub publishes
+with the release, and it is not run if the two differ. A release without that digest is never
+installed automatically: the popup offers its download page instead.
+
+As with the manual install, the installer is not signed. A check that fails (no network, for
+example) is tried again an hour later, up to three times a day.
+
 ## Footprint
 
 The tray process uses about 2 MB of private memory and no CPU while idle: it sleeps until the
@@ -83,8 +102,8 @@ icon. Nothing else is ever written to the receiver.
 Changing the default device relies on the Windows `IPolicyConfig` interface, which is undocumented.
 
 Files in `%APPDATA%\mchose-v9-pro-audio-switcher`: `settings.json` (your choices), `memory.json`
-(devices used before), `status.json` (current state), `window.json` (where you left the window) and
-`app.log` (signals and switches).
+(devices used before), `status.json` (current state), `window.json` (where you left the window),
+`update.json` (when updates were last checked) and `app.log` (signals, switches and updates).
 
 ## Build
 

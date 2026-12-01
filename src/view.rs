@@ -58,7 +58,10 @@ mod tests {
     use crate::i18n::{EN, PT};
 
     fn device(id: &str, name: &str) -> Device {
-        Device { id: id.into(), name: name.into() }
+        Device {
+            id: id.into(),
+            name: name.into(),
+        }
     }
     fn hs() -> Device {
         device("hs", "Headset (MCHOSE V9 PRO)")
@@ -77,8 +80,14 @@ mod tests {
         assert_eq!(items, ["O que estava antes", "Echo", "Monitor"]);
         assert_eq!(sel, 0);
         assert_eq!(options(&Choice::Device(monitor()), &active, &PT).1, 2);
-        assert_eq!(choice_at(1, &Choice::Previous, &active), Choice::Device(echo()));
-        assert_eq!(choice_at(0, &Choice::Device(echo()), &active), Choice::Previous);
+        assert_eq!(
+            choice_at(1, &Choice::Previous, &active),
+            Choice::Device(echo())
+        );
+        assert_eq!(
+            choice_at(0, &Choice::Device(echo()), &active),
+            Choice::Previous
+        );
     }
 
     #[test]
@@ -86,16 +95,26 @@ mod tests {
         let chosen = Choice::Device(echo());
         let active = [hs(), monitor()];
         let (items, sel) = options(&chosen, &active, &PT);
-        assert_eq!(items, ["O que estava antes", "Monitor", "Echo (indisponível)"]);
+        assert_eq!(
+            items,
+            ["O que estava antes", "Monitor", "Echo (indisponível)"]
+        );
         assert_eq!(sel, 2);
         assert_eq!(choice_at(2, &chosen, &active), chosen);
     }
 
     #[test]
     fn status_texts() {
-        let s = |headset, receiver| Status { headset, receiver, ..Default::default() };
+        let s = |headset, receiver| Status {
+            headset,
+            receiver,
+            ..Default::default()
+        };
         // the level shows only while the headset is on
-        let with = |headset| Status { battery: Some(80), ..s(Some(headset), true) };
+        let with = |headset| Status {
+            battery: Some(80),
+            ..s(Some(headset), true)
+        };
         assert_eq!(status_text(&with(Headset::On), &PT), "ligado · bateria 80%");
         assert_eq!(status_text(&with(Headset::Off), &PT), "desligado");
         assert_eq!(status_text(&s(Some(Headset::On), true), &PT), "ligado");
@@ -107,7 +126,10 @@ mod tests {
     #[test]
     fn speaks_the_given_language() {
         let active = [hs(), echo()];
-        assert_eq!(options(&Choice::Previous, &active, &EN).0, ["What was in use before", "Echo"]);
+        assert_eq!(
+            options(&Choice::Previous, &active, &EN).0,
+            ["What was in use before", "Echo"]
+        );
         assert_eq!(
             options(&Choice::Device(monitor()), &active, &EN).0[2],
             "Monitor (unavailable)"

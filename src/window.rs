@@ -100,7 +100,8 @@ fn refresh(ui: &MainWindow) {
     let audio = CoreAudio::new();
     for (i, flow) in Flow::ALL.into_iter().enumerate() {
         let listed = audio.as_ref().map_err(|e| format!("{e:#}")).and_then(|a| {
-            a.active(flow).map_err(|e| format!("{}: {e:#}", flow.label(texts)))
+            a.active(flow)
+                .map_err(|e| format!("{}: {e:#}", flow.label(texts)))
         });
         let active = listed.unwrap_or_else(|e| {
             error = e;

@@ -16,8 +16,7 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
 };
 use windows::Win32::Devices::HumanInterfaceDevice::HidD_GetHidGuid;
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_OBJECT_0,
-    WAIT_TIMEOUT,
+    CloseHandle, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE,
@@ -42,7 +41,8 @@ pub enum HidEvent {
 /// Whether a device interface path is the receiver channel that reports the
 /// headset state.
 pub fn matches_receiver(path: &str) -> bool {
-    path.to_ascii_lowercase().contains("vid_291d&pid_385d&mi_00&col05")
+    path.to_ascii_lowercase()
+        .contains("vid_291d&pid_385d&mi_00&col05")
 }
 
 /// After a read error with the receiver still plugged in no arrival follows,
@@ -111,31 +111,34 @@ pub fn spawn_reader(
     // Registered before the first search, so no arrival is missed.
     let arrival = watch_arrivals()?;
     let (read_done, write_done) = (Event::manual()?, Event::manual()?);
-    std::thread::Builder::new().name("receiver".into()).stack_size(64 * 1024).spawn(move || {
-        let send = |event| {
-            let sent = tx.send(event).is_ok();
-            wake.set();
-            sent
-        };
-        loop {
-            let Some(handle) = open_receiver() else {
-                arrival.wait();
-                continue;
+    std::thread::Builder::new()
+        .name("receiver".into())
+        .stack_size(64 * 1024)
+        .spawn(move || {
+            let send = |event| {
+                let sent = tx.send(event).is_ok();
+                wake.set();
+                sent
             };
-            if !send(HidEvent::Connected) {
-                return;
+            loop {
+                let Some(handle) = open_receiver() else {
+                    arrival.wait();
+                    continue;
+                };
+                if !send(HidEvent::Connected) {
+                    return;
+                }
+                if !listen(handle, &read_done, &write_done, [&query, &resumed], &send) {
+                    return;
+                }
+                // SAFETY: opened above, closed once.
+                let _ = unsafe { CloseHandle(handle) };
+                if !send(HidEvent::Disconnected) {
+                    return;
+                }
+                arrival.wait_ms(RETRY_MS);
             }
-            if !listen(handle, &read_done, &write_done, [&query, &resumed], &send) {
-                return;
-            }
-            // SAFETY: opened above, closed once.
-            let _ = unsafe { CloseHandle(handle) };
-            if !send(HidEvent::Disconnected) {
-                return;
-            }
-            arrival.wait_ms(RETRY_MS);
-        }
-    })?;
+        })?;
     Ok(())
 }
 
@@ -151,7 +154,10 @@ fn listen(
     let mut probe = start_probe(handle, write_done);
     let mut report = [0u8; 64];
     loop {
-        let mut transfer = OVERLAPPED { hEvent: read_done.raw(), ..Default::default() };
+        let mut transfer = OVERLAPPED {
+            hEvent: read_done.raw(),
+            ..Default::default()
+        };
         // SAFETY: the buffer and `transfer` stay put until the read has ended:
         // every way out of the wait below either saw it end or cancels it.
         let started = unsafe { ReadFile(handle, Some(&mut report), None, Some(&mut transfer)) };
@@ -177,7 +183,10 @@ fn listen(
                         }
                     }
                     Silence::AssumeOff => {
-                        let off = Reading { headset: Headset::Off, battery: None };
+                        let off = Reading {
+                            headset: Headset::Off,
+                            battery: None,
+                        };
                         if !send(HidEvent::Report(off)) {
                             cancel(handle, &transfer);
                             return false;
@@ -214,10 +223,18 @@ fn start_probe(handle: HANDLE, write_done: &Event) -> Probe {
 
 /// Sends the battery query; false when it could not be written.
 fn ask(handle: HANDLE, done: &Event) -> bool {
-    let mut transfer = OVERLAPPED { hEvent: done.raw(), ..Default::default() };
+    let mut transfer = OVERLAPPED {
+        hEvent: done.raw(),
+        ..Default::default()
+    };
     // SAFETY: `transfer` outlives the write, which ends or is cancelled here.
     unsafe {
-        let started = WriteFile(handle, Some(&signal::BATTERY_QUERY), None, Some(&mut transfer));
+        let started = WriteFile(
+            handle,
+            Some(&signal::BATTERY_QUERY),
+            None,
+            Some(&mut transfer),
+        );
         if started.is_err_and(|e| e.code() != ERROR_IO_PENDING.to_hresult()) {
             return false;
         }
@@ -296,7 +313,10 @@ fn hid_paths() -> Vec<String> {
         if CM_Get_Device_Interface_ListW(&guid, PCWSTR::null(), &mut list, flags) != CR_SUCCESS {
             return Vec::new();
         }
-        list.split(|&c| c == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect()
+        list.split(|&c| c == 0)
+            .filter(|s| !s.is_empty())
+            .map(String::from_utf16_lossy)
+            .collect()
     }
 }
 
@@ -340,7 +360,13 @@ mod tests {
         assert!(matches!(first, Ok(HidEvent::Report(_))), "{first:?}");
         println!("{first:?}");
         // With the headset on, asking again brings the level once more.
-        if matches!(first, Ok(HidEvent::Report(Reading { headset: Headset::On, .. }))) {
+        if matches!(
+            first,
+            Ok(HidEvent::Report(Reading {
+                headset: Headset::On,
+                ..
+            }))
+        ) {
             query.set();
             let again = rx.recv_timeout(wait);
             assert!(matches!(again, Ok(HidEvent::Report(_))), "{again:?}");
@@ -370,8 +396,14 @@ mod tests {
 
     #[test]
     fn receiver_path_matches_only_col05() {
-        assert!(matches_receiver(r"\\?\HID#VID_291D&PID_385D&MI_00&COL05#a&1#{4d1e55b2}"));
-        assert!(matches_receiver(r"\\?\hid#vid_291d&pid_385d&mi_00&col05#a&1#{4d1e55b2}"));
-        assert!(!matches_receiver(r"\\?\HID#VID_291D&PID_385D&MI_00&COL06#a&1#{4d1e55b2}"));
+        assert!(matches_receiver(
+            r"\\?\HID#VID_291D&PID_385D&MI_00&COL05#a&1#{4d1e55b2}"
+        ));
+        assert!(matches_receiver(
+            r"\\?\hid#vid_291d&pid_385d&mi_00&col05#a&1#{4d1e55b2}"
+        ));
+        assert!(!matches_receiver(
+            r"\\?\HID#VID_291D&PID_385D&MI_00&COL06#a&1#{4d1e55b2}"
+        ));
     }
 }

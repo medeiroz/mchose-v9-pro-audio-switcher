@@ -125,7 +125,10 @@ pub struct Memory {
 
 impl Memory {
     pub fn get(&self, flow: Flow, role: Role) -> Option<&Device> {
-        self.entries.iter().find(|e| e.flow == flow && e.role == role).map(|e| &e.device)
+        self.entries
+            .iter()
+            .find(|e| e.flow == flow && e.role == role)
+            .map(|e| &e.device)
     }
 
     pub fn set(&mut self, flow: Flow, role: Role, device: Device) {
@@ -195,20 +198,32 @@ mod tests {
 
     #[test]
     fn battery_follows_the_readings() {
-        let on = |battery| Reading { headset: Headset::On, battery };
+        let on = |battery| Reading {
+            headset: Headset::On,
+            battery,
+        };
         let mut status = Status::default();
         assert!(status.update_battery(on(Some(80))));
         assert!(!status.update_battery(on(Some(80))), "nothing new");
         assert!(!status.update_battery(on(None)), "the level is kept");
         assert_eq!(status.battery, Some(80));
-        assert!(status.update_battery(Reading { headset: Headset::Off, battery: None }));
+        assert!(status.update_battery(Reading {
+            headset: Headset::Off,
+            battery: None
+        }));
         assert_eq!(status.battery, None);
     }
 
     #[test]
     fn the_light_follows_the_state_and_the_battery() {
         let light = |receiver, headset, battery| {
-            Status { receiver, headset, battery, error: None }.light()
+            Status {
+                receiver,
+                headset,
+                battery,
+                error: None,
+            }
+            .light()
         };
         assert_eq!(light(false, None, None), Light::Unknown);
         assert_eq!(light(true, None, None), Light::Unknown, "no signal yet");
@@ -232,7 +247,10 @@ mod tests {
         let json = r#"{"auto_switch":false,"speaker":"Previous",
             "microphone":{"Device":{"id":"m","name":"Mic"}},"autostart_applied":true}"#;
         let saved: Settings = serde_json::from_str(json).unwrap();
-        let mic = Device { id: "m".into(), name: "Mic".into() };
+        let mic = Device {
+            id: "m".into(),
+            name: "Mic".into(),
+        };
         assert_eq!(
             saved,
             Settings {
@@ -257,10 +275,16 @@ mod tests {
 
     #[test]
     fn resolve_prefers_id_then_name() {
-        let d = |id: &str, name: &str| Device { id: id.into(), name: name.into() };
+        let d = |id: &str, name: &str| Device {
+            id: id.into(),
+            name: name.into(),
+        };
         let active = [d("1", "Alto-falantes"), d("2", "Alto-falantes")];
         assert_eq!(resolve(&d("2", "Alto-falantes"), &active).unwrap().id, "2");
-        assert_eq!(resolve(&d("velho", "Alto-falantes"), &active).unwrap().id, "1");
+        assert_eq!(
+            resolve(&d("velho", "Alto-falantes"), &active).unwrap().id,
+            "1"
+        );
         assert!(resolve(&d("velho", "Outro"), &active).is_none());
     }
 }

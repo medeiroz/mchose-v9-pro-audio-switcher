@@ -66,7 +66,11 @@ impl Store {
         let _ = std::fs::create_dir_all(&self.dir);
         // SAFETY: no arguments; returns the local time by value.
         let t = unsafe { GetLocalTime() };
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
             let _ = writeln!(
                 f,
                 "{:04}-{:02}-{:02} {:02}:{:02}:{:02} {line}",
@@ -86,7 +90,8 @@ mod tests {
 
     impl TempDir {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("mchose-test-{}-{name}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("mchose-test-{}-{name}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             TempDir(dir)
@@ -117,7 +122,10 @@ mod tests {
         let tmp = TempDir::new("roundtrip");
         // The directory is created on the first save.
         let store = Store::new(tmp.0.join("nova"));
-        let echo = Device { id: "e".into(), name: "Echo".into() };
+        let echo = Device {
+            id: "e".into(),
+            name: "Echo".into(),
+        };
         let settings = Settings {
             auto_switch: false,
             speaker: Choice::Device(echo.clone()),

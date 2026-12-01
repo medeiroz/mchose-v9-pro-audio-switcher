@@ -16,12 +16,17 @@ fn windows_resource() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-    let version = release.clone().unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+    let version = release
+        .clone()
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
     let mut parts = version.split('.').map(|part| {
-        part.parse::<u16>().unwrap_or_else(|_| panic!("invalid version '{version}'"))
+        part.parse::<u16>()
+            .unwrap_or_else(|_| panic!("invalid version '{version}'"))
     });
     // Four 16-bit numbers; the missing ones are zero.
-    let packed = (0..4).fold(0u64, |all, _| (all << 16) | u64::from(parts.next().unwrap_or(0)));
+    let packed = (0..4).fold(0u64, |all, _| {
+        (all << 16) | u64::from(parts.next().unwrap_or(0))
+    });
 
     let mut resource = winresource::WindowsResource::new();
     resource

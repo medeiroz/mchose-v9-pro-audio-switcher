@@ -55,7 +55,11 @@ pub struct Debouncer {
 
 impl Debouncer {
     pub fn new(delay: Duration) -> Self {
-        Self { delay, applied: None, pending: None }
+        Self {
+            delay,
+            applied: None,
+            pending: None,
+        }
     }
 
     pub fn observe(&mut self, h: Headset, now: Instant) {
@@ -78,7 +82,8 @@ impl Debouncer {
 
     /// How long until something becomes due; `None` when nothing is pending.
     pub fn wait(&self, now: Instant) -> Option<Duration> {
-        self.pending.map(|(_, deadline)| deadline.saturating_duration_since(now))
+        self.pending
+            .map(|(_, deadline)| deadline.saturating_duration_since(now))
     }
 
     /// Forgets everything: the next report counts as a change.
@@ -94,16 +99,33 @@ mod tests {
 
     #[test]
     fn reports_map_to_states_and_battery() {
-        let on = |battery| Some(Reading { headset: Headset::On, battery });
-        let off = Some(Reading { headset: Headset::Off, battery: None });
+        let on = |battery| {
+            Some(Reading {
+                headset: Headset::On,
+                battery,
+            })
+        };
+        let off = Some(Reading {
+            headset: Headset::Off,
+            battery: None,
+        });
         assert_eq!(parse(&[0x55, 0x65, 0x00, 0x1A]), off);
         assert_eq!(parse(&[0x55, 0x65, 0x64, 0x02]), on(Some(100)));
         assert_eq!(parse(&[0x55, 0x65, 0x2A, 0x03]), on(Some(42)));
-        assert_eq!(parse(&[0x55, 0x65, 0xFF, 0x02]), on(None), "not a percentage");
+        assert_eq!(
+            parse(&[0x55, 0x65, 0xFF, 0x02]),
+            on(None),
+            "not a percentage"
+        );
         assert_eq!(parse(&[0x55, 0x11, 0x01, 0x00]), on(None));
         // status 0x1A is "asleep", whatever level comes with it
         assert_eq!(parse(&[0x55, 0x65, 0x50, 0x1A]), off);
-        for other in [&[0x55, 0x11, 0x00][..], &[0x54, 0x65, 0x00], &[0x55, 0x65], &[]] {
+        for other in [
+            &[0x55, 0x11, 0x00][..],
+            &[0x54, 0x65, 0x00],
+            &[0x55, 0x65],
+            &[],
+        ] {
             assert_eq!(parse(other), None);
         }
     }

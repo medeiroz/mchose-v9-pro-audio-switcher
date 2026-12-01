@@ -41,7 +41,9 @@ pub fn apply(
         };
         let headset_device = active.iter().find(|d| is_headset(d));
         if headset == Headset::On && headset_device.is_none() {
-            report.errors.push(format!("{}: {}", flow.label(t), t.headset_not_found));
+            report
+                .errors
+                .push(format!("{}: {}", flow.label(t), t.headset_not_found));
             continue;
         }
         for role in Role::ALL {
@@ -67,7 +69,9 @@ pub fn apply(
                     }
                     let target = fallback(settings.choice(flow), memory.get(flow, role), &active);
                     if target.is_none() {
-                        report.errors.push(format!("{place}: {}", t.no_other_device));
+                        report
+                            .errors
+                            .push(format!("{place}: {}", t.no_other_device));
                     }
                     target
                 }
@@ -114,7 +118,10 @@ mod tests {
             "mic-hs" => "Mic (MCHOSE V9 PRO)",
             other => other,
         };
-        Device { id: id.into(), name: name.into() }
+        Device {
+            id: id.into(),
+            name: name.into(),
+        }
     }
 
     struct FakeAudio {
@@ -181,7 +188,10 @@ mod tests {
     }
 
     fn speaker_choice(id: &str) -> Settings {
-        Settings { speaker: Choice::Device(dev(id)), ..Settings::default() }
+        Settings {
+            speaker: Choice::Device(dev(id)),
+            ..Settings::default()
+        }
     }
 
     #[test]
@@ -190,7 +200,10 @@ mod tests {
         let report = apply(Headset::On, &Settings::default(), &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["hs"; 3]);
         assert_eq!(a.ids(Flow::Microphone), ["mic-hs"; 3]);
-        assert_eq!(remembered(&m, Flow::Speaker), [Some("monitor"), Some("monitor"), Some("echo")]);
+        assert_eq!(
+            remembered(&m, Flow::Speaker),
+            [Some("monitor"), Some("monitor"), Some("echo")]
+        );
         assert_eq!(remembered(&m, Flow::Microphone), [Some("cam"); 3]);
         assert!(report.errors.is_empty());
         assert!(!report.changes.is_empty());
@@ -267,7 +280,10 @@ mod tests {
     #[test]
     fn disabled_changes_nothing() {
         let (mut a, mut m) = (FakeAudio::new(), Memory::default());
-        let off = Settings { auto_switch: false, ..Settings::default() };
+        let off = Settings {
+            auto_switch: false,
+            ..Settings::default()
+        };
         apply(Headset::On, &off, &mut m, &mut a, &PT);
         assert_eq!(a.ids(Flow::Speaker), ["monitor", "monitor", "echo"]);
         assert_eq!(m, Memory::default());
@@ -293,7 +309,10 @@ mod tests {
         a.remove(Flow::Microphone, "mic-hs");
         let report = apply(Headset::On, &Settings::default(), &mut m, &mut a, &EN);
         assert_eq!(report.errors, ["microphone: headset not found"]);
-        assert_eq!(report.changes[0], "speaker (console) -> Headset (MCHOSE V9 PRO)");
+        assert_eq!(
+            report.changes[0],
+            "speaker (console) -> Headset (MCHOSE V9 PRO)"
+        );
     }
 
     #[test]

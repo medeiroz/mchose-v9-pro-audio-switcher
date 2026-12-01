@@ -75,8 +75,13 @@ fn describe(device: &IMMDevice) -> Result<Device> {
         let raw: PWSTR = device.GetId()?;
         let id = raw.to_string();
         CoTaskMemFree(Some(raw.0 as *const _));
-        let name = device.OpenPropertyStore(STGM_READ)?.GetValue(&PKEY_Device_FriendlyName)?;
-        Ok(Device { id: id?, name: name.to_string() })
+        let name = device
+            .OpenPropertyStore(STGM_READ)?
+            .GetValue(&PKEY_Device_FriendlyName)?;
+        Ok(Device {
+            id: id?,
+            name: name.to_string(),
+        })
     }
 }
 
@@ -86,7 +91,9 @@ pub struct CoreAudio {
 
 impl CoreAudio {
     pub fn new() -> Result<CoreAudio> {
-        Ok(CoreAudio { enumerator: enumerator()? })
+        Ok(CoreAudio {
+            enumerator: enumerator()?,
+        })
     }
 }
 
@@ -94,7 +101,9 @@ impl AudioSystem for CoreAudio {
     fn active(&self, flow: Flow) -> Result<Vec<Device>> {
         // SAFETY: plain COM calls on interfaces we own.
         unsafe {
-            let list = self.enumerator.EnumAudioEndpoints(data_flow(flow), DEVICE_STATE_ACTIVE)?;
+            let list = self
+                .enumerator
+                .EnumAudioEndpoints(data_flow(flow), DEVICE_STATE_ACTIVE)?;
             // A device that vanishes while being read is left out.
             Ok((0..list.GetCount()?)
                 .filter_map(|i| list.Item(i).ok())
@@ -106,7 +115,8 @@ impl AudioSystem for CoreAudio {
     fn default_device(&self, flow: Flow, role: Role) -> Result<Option<Device>> {
         // SAFETY: plain COM call.
         let found = unsafe {
-            self.enumerator.GetDefaultAudioEndpoint(data_flow(flow), endpoint_role(role))
+            self.enumerator
+                .GetDefaultAudioEndpoint(data_flow(flow), endpoint_role(role))
         };
         match found {
             Ok(device) => describe(&device).map(Some),
@@ -122,7 +132,9 @@ impl AudioSystem for CoreAudio {
         unsafe {
             let policy: policy::IPolicyConfig =
                 CoCreateInstance(&policy::CLIENT, None, CLSCTX_ALL)?;
-            policy.SetDefaultEndpoint(PCWSTR(id.as_ptr()), endpoint_role(role)).ok()?;
+            policy
+                .SetDefaultEndpoint(PCWSTR(id.as_ptr()), endpoint_role(role))
+                .ok()?;
         }
         Ok(())
     }
@@ -182,7 +194,10 @@ pub fn watch(on_change: impl Fn() + Send + Sync + 'static) -> Result<Watcher> {
 impl Drop for Watcher {
     fn drop(&mut self) {
         // SAFETY: registered in `watch`.
-        let _ = unsafe { self.enumerator.UnregisterEndpointNotificationCallback(&self.client) };
+        let _ = unsafe {
+            self.enumerator
+                .UnregisterEndpointNotificationCallback(&self.client)
+        };
     }
 }
 

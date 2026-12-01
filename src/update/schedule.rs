@@ -110,7 +110,14 @@ mod tests {
         state.failed(T);
         state.failed(T + 1);
         state.checked(T + 2);
-        assert_eq!(state, State { last_check: T + 2, failures: 0, failures_day: 0 });
+        assert_eq!(
+            state,
+            State {
+                last_check: T + 2,
+                failures: 0,
+                failures_day: 0
+            }
+        );
         assert!(state.failed(T + 3));
     }
 

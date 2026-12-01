@@ -70,9 +70,15 @@ mod tests {
         assert_eq!(file.len() as u32, start + length + number(30));
 
         let image = start as usize;
-        assert_eq!((number(image), number(image + 4), number(image + 8)), (40, 2, 4));
+        assert_eq!(
+            (number(image), number(image + 4), number(image + 8)),
+            (40, 2, 4)
+        );
         // bottom row first, blue channel first
-        assert_eq!(file[image + 40..image + 48], [11, 10, 9, 12, 15, 14, 13, 16]);
+        assert_eq!(
+            file[image + 40..image + 48],
+            [11, 10, 9, 12, 15, 14, 13, 16]
+        );
     }
 
     #[test]
@@ -80,7 +86,10 @@ mod tests {
         let (committed, drawn) = (std::fs::read(PATH).expect(PATH), drawn());
         assert_eq!(committed.len(), drawn.len());
         // Rounding of the smoothed edges may differ by one between machines.
-        assert!(committed.iter().zip(&drawn).all(|(a, b)| a.abs_diff(*b) <= 1));
+        assert!(committed
+            .iter()
+            .zip(&drawn)
+            .all(|(a, b)| a.abs_diff(*b) <= 1));
     }
 
     #[test]

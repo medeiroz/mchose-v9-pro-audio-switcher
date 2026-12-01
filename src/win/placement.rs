@@ -16,9 +16,8 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetWindow, GetWindowLongW, GetWindowRect, IsZoomed, SetWindowPos,
     SetWindowsHookExW, SystemParametersInfoW, CWPSTRUCT, GWL_STYLE, GW_OWNER, HC_ACTION,
-    SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WH_CALLWNDPROC, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
-    WM_SHOWWINDOW, WS_CAPTION,
+    SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    WH_CALLWNDPROC, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_SHOWWINDOW, WS_CAPTION,
 };
 
 use crate::i18n;
@@ -51,7 +50,10 @@ pub fn position(
     screen_at: impl Fn(Point) -> Option<Area>,
 ) -> Point {
     let restored = saved.and_then(|p| {
-        let screen = screen_at(Point { x: p.x + width / 2, y: p.y + TITLE_BAR })?;
+        let screen = screen_at(Point {
+            x: p.x + width / 2,
+            y: p.y + TITLE_BAR,
+        })?;
         Some(Point {
             x: fit(p.x, width, screen.left, screen.right),
             y: fit(p.y, height, screen.top, screen.bottom),
@@ -145,22 +147,35 @@ fn corner(window: HWND) -> Option<Point> {
     let mut rect = RECT::default();
     // SAFETY: `rect` is a valid output.
     unsafe { GetWindowRect(window, &mut rect) }.ok()?;
-    Some(Point { x: rect.left, y: rect.top })
+    Some(Point {
+        x: rect.left,
+        y: rect.top,
+    })
 }
 
 fn area(r: RECT) -> Area {
-    Area { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+    Area {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    }
 }
 
 /// The work area (without the taskbar) of the monitor under a point; `None`
 /// when no monitor is there.
 fn work_area_at(p: Point) -> Option<Area> {
-    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
     // SAFETY: the point is passed by value; `info` is a valid output that
     // announces its size. A null monitor makes the second call fail.
     unsafe {
         let monitor = MonitorFromPoint(POINT { x: p.x, y: p.y }, MONITOR_DEFAULTTONULL);
-        GetMonitorInfoW(monitor, &mut info).as_bool().then(|| area(info.rcWork))
+        GetMonitorInfoW(monitor, &mut info)
+            .as_bool()
+            .then(|| area(info.rcWork))
     }
 }
 
@@ -196,7 +211,12 @@ fn place(window: HWND) {
 mod tests {
     use super::*;
 
-    const WORK: Area = Area { left: 0, top: 0, right: 1920, bottom: 1040 };
+    const WORK: Area = Area {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 1040,
+    };
     const CORNER: Point = Point { x: 1432, y: 712 }; // 8 px from the right and bottom
 
     /// A single screen with this work area, wherever the point is.
@@ -216,7 +236,12 @@ mod tests {
 
     #[test]
     fn a_remembered_position_holds_while_its_title_bar_is_on_a_screen() {
-        let left = Area { left: -1920, top: 0, right: 0, bottom: 1040 };
+        let left = Area {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1040,
+        };
         let saved = Point { x: -1500, y: 100 };
         // the point tested is x + width / 2, y + 15
         let title = |p| (p == Point { x: -1260, y: 115 }).then_some(left);
@@ -227,7 +252,12 @@ mod tests {
     #[test]
     fn a_window_that_no_longer_fits_is_pulled_back_into_its_screen() {
         // saved on a larger resolution, past the right and bottom edges
-        let low = Area { left: 0, top: 0, right: 1280, bottom: 720 };
+        let low = Area {
+            left: 0,
+            top: 0,
+            right: 1280,
+            bottom: 720,
+        };
         assert_eq!(reopened(900, 600, low), Point { x: 800, y: 400 });
         assert_eq!(reopened(-200, -100, low), Point { x: 0, y: 0 });
     }
@@ -241,8 +271,16 @@ mod tests {
 
     #[test]
     fn a_screen_smaller_than_the_window_keeps_the_top_left_visible() {
-        let small = Area { left: 0, top: 0, right: 300, bottom: 200 };
-        assert_eq!(position(None, (480, 320), small, only(small)), Point { x: 0, y: 0 });
+        let small = Area {
+            left: 0,
+            top: 0,
+            right: 300,
+            bottom: 200,
+        };
+        assert_eq!(
+            position(None, (480, 320), small, only(small)),
+            Point { x: 0, y: 0 }
+        );
         assert_eq!(reopened(-100, 40, small), Point { x: 0, y: 0 });
     }
 

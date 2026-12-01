@@ -66,16 +66,22 @@ fn headset(px: f32, py: f32) -> f32 {
     };
     let cup = |cx: f32| rounded_box(px - cx, py - 19.5, 3.0, 4.5, 2.2);
     // Microphone: an arm from the right cup ending in a capsule.
-    let arm = segment(px, py, (23.5, 23.0), (21.5, 26.0))
-        .min(segment(px, py, (21.5, 26.0), (17.5, 26.2)))
-        - 0.85;
+    let arm = segment(px, py, (23.5, 23.0), (21.5, 26.0)).min(segment(
+        px,
+        py,
+        (21.5, 26.0),
+        (17.5, 26.2),
+    )) - 0.85;
     let capsule = segment(px, py, (15.0, 26.2), (17.5, 26.2)) - 1.7;
     band.min(cup(8.5)).min(cup(23.5)).min(arm).min(capsule)
 }
 
 /// Signed distance to a rounded rectangle centred on the origin.
 fn rounded_box(x: f32, y: f32, half_width: f32, half_height: f32, radius: f32) -> f32 {
-    let (dx, dy) = (x.abs() - half_width + radius, y.abs() - half_height + radius);
+    let (dx, dy) = (
+        x.abs() - half_width + radius,
+        y.abs() - half_height + radius,
+    );
     dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - radius
 }
 
@@ -107,7 +113,10 @@ mod tests {
                 // headband and both ear cups
                 for (x, y) in [(16.0, 7.5), (8.5, 19.5), (23.5, 19.5)] {
                     let [r, g, b, a] = at(image, x, y);
-                    assert!(a == 255 && r.min(g).min(b) > 180, "white at {x},{y}, {size}");
+                    assert!(
+                        a == 255 && r.min(g).min(b) > 180,
+                        "white at {x},{y}, {size}"
+                    );
                 }
                 // between the cups the badge shows the color of the state
                 let [r, g, b, a] = at(image, 16.0, 17.0);

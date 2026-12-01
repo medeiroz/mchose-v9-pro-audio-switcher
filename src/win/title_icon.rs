@@ -29,7 +29,9 @@ pub fn set(title: PCWSTR, light: Light) {
     }
     // SAFETY: plain window calls; the pixel buffers have the size announced.
     unsafe {
-        let Ok(window) = FindWindowW(PCWSTR::null(), title) else { return };
+        let Ok(window) = FindWindowW(PCWSTR::null(), title) else {
+            return;
+        };
         let mut owner = 0;
         GetWindowThreadProcessId(window, Some(&mut owner));
         if owner != GetCurrentProcessId() {

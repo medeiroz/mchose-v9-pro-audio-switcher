@@ -65,37 +65,49 @@ impl Keys {
         // Windows drops a notification when the thread that asked for it ends,
         // so the thread that asks is the one that waits.
         let (ready, started) = mpsc::channel();
-        std::thread::Builder::new().name("autostart".into()).spawn(move || {
-            // `self` whole: its paths alone may not cross threads.
-            let keys = self;
-            let watched = Watched::new(keys.run)
-                .and_then(|run| Ok([run, Watched::new(keys.approved)?]));
-            let watched = match watched {
-                Ok(watched) => watched,
-                Err(e) => return drop(ready.send(Err(e))),
-            };
-            let _ = ready.send(Ok(()));
-            let changed = watched.each_ref().map(|one| one.changed.raw());
-            loop {
-                // SAFETY: the events live as long as `watched`.
-                let woke = unsafe { WaitForMultipleObjects(&changed, false, INFINITE) };
-                let index = woke.0.wrapping_sub(WAIT_OBJECT_0.0) as usize;
-                let Some(one) = watched.get(index) else { return };
-                // Asked again before looking, so no change slips in between.
-                let again = one.ask();
-                on_change();
-                if again.is_err() {
-                    return;
+        std::thread::Builder::new()
+            .name("autostart".into())
+            .spawn(move || {
+                // `self` whole: its paths alone may not cross threads.
+                let keys = self;
+                let watched =
+                    Watched::new(keys.run).and_then(|run| Ok([run, Watched::new(keys.approved)?]));
+                let watched = match watched {
+                    Ok(watched) => watched,
+                    Err(e) => return drop(ready.send(Err(e))),
+                };
+                let _ = ready.send(Ok(()));
+                let changed = watched.each_ref().map(|one| one.changed.raw());
+                loop {
+                    // SAFETY: the events live as long as `watched`.
+                    let woke = unsafe { WaitForMultipleObjects(&changed, false, INFINITE) };
+                    let index = woke.0.wrapping_sub(WAIT_OBJECT_0.0) as usize;
+                    let Some(one) = watched.get(index) else {
+                        return;
+                    };
+                    // Asked again before looking, so no change slips in between.
+                    let again = one.ask();
+                    on_change();
+                    if again.is_err() {
+                        return;
+                    }
                 }
-            }
-        })?;
+            })?;
         started.recv()?.context(i18n::current().watching_autostart)
     }
 
     fn is_registered(&self) -> bool {
         // SAFETY: only asks whether the value exists; no output buffers.
         let result = unsafe {
-            RegGetValueW(HKEY_CURRENT_USER, self.run, VALUE, RRF_RT_REG_SZ, None, None, None)
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                self.run,
+                VALUE,
+                RRF_RT_REG_SZ,
+                None,
+                None,
+                None,
+            )
         };
         result == ERROR_SUCCESS
     }
@@ -129,7 +141,7 @@ impl Keys {
             let exe = std::env::current_exe().context(i18n::current().program_path)?;
             let data = HSTRING::from(command(&exe));
             let bytes = (data.len() as u32 + 1) * 2; // UTF-16 including the NUL
-            // SAFETY: `data` outlives the call and is `bytes` long.
+                                                     // SAFETY: `data` outlives the call and is `bytes` long.
             unsafe {
                 RegSetKeyValueW(
                     HKEY_CURRENT_USER,
@@ -221,7 +233,10 @@ mod tests {
 
     #[test]
     fn command_quotes_the_path_and_starts_hidden() {
-        assert_eq!(command(Path::new(r"C:\A B\x.exe")), r#""C:\A B\x.exe" --tray"#);
+        assert_eq!(
+            command(Path::new(r"C:\A B\x.exe")),
+            r#""C:\A B\x.exe" --tray"#
+        );
     }
 
     /// Keys of its own for one test, removed when it ends.
@@ -234,7 +249,10 @@ mod tests {
         fn new(name: &str) -> Self {
             // Leaked: `Keys` borrows its paths for the whole program.
             let path = |text: &str| PCWSTR(Box::leak(Box::new(HSTRING::from(text))).as_ptr());
-            let root = format!(r"Software\mchose-autostart-test-{}-{name}", std::process::id());
+            let root = format!(
+                r"Software\mchose-autostart-test-{}-{name}",
+                std::process::id()
+            );
             Scratch {
                 root: path(&root),
                 keys: Keys {
@@ -303,7 +321,10 @@ mod tests {
         };
         scratch.keys.watch(report).unwrap();
         let expect = |what: &str| {
-            assert!(changes.recv_timeout(Duration::from_secs(2)).is_ok(), "{what}");
+            assert!(
+                changes.recv_timeout(Duration::from_secs(2)).is_ok(),
+                "{what}"
+            );
             while changes.recv_timeout(Duration::from_millis(100)).is_ok() {}
         };
         // Task Manager switching it off and on again, then the entry going away.

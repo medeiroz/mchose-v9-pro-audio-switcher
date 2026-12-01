@@ -8,9 +8,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem};
-use tray_icon::{
-    Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
-};
+use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::WAIT_OBJECT_0;
 use windows::Win32::System::Threading::INFINITE;
@@ -82,7 +80,8 @@ pub fn run(open_window: bool) -> Result<()> {
             break;
         }
         if woke.0 == WAIT_OBJECT_0.0 + 1 {
-            tray.auto_switch.set_checked(tray.store.load::<Settings>(SETTINGS).auto_switch);
+            tray.auto_switch
+                .set_checked(tray.store.load::<Settings>(SETTINGS).auto_switch);
         } else if woke.0 == WAIT_OBJECT_0.0 + 2 {
             tray.open_window();
         }
@@ -225,7 +224,10 @@ impl Tray {
     }
 
     fn receiver_changed(&mut self, connected: bool) {
-        self.status = Status { receiver: connected, ..Default::default() };
+        self.status = Status {
+            receiver: connected,
+            ..Default::default()
+        };
         let texts = i18n::current();
         let status = status_text(&self.status, texts);
         self.store.log(&format!("{}: {status}", texts.receiver));
@@ -240,7 +242,8 @@ impl Tray {
         self.status.headset = Some(state);
         self.status.error = None;
         let texts = i18n::current();
-        self.store.log(&format!("headset {}", status_text(&self.status, texts)));
+        self.store
+            .log(&format!("headset {}", status_text(&self.status, texts)));
         match CoreAudio::new() {
             Ok(mut audio) => {
                 let report = switching::apply(state, &settings, &mut memory, &mut audio, texts);
@@ -281,15 +284,17 @@ impl Tray {
                 return;
             }
         }
-        let started = std::env::current_exe()
-            .and_then(|exe| Command::new(exe).arg("--window").spawn());
+        let started =
+            std::env::current_exe().and_then(|exe| Command::new(exe).arg("--window").spawn());
         match started {
             Ok(child) => {
                 // SAFETY: only grants the new process the right to come forward.
                 let _ = unsafe { AllowSetForegroundWindow(child.id()) };
                 self.window = Some(child);
             }
-            Err(e) => self.store.log(&format!("{}: {e}", i18n::current().opening_window)),
+            Err(e) => self
+                .store
+                .log(&format!("{}: {e}", i18n::current().opening_window)),
         }
     }
 
@@ -308,7 +313,9 @@ pub const WINDOW_TITLE: PCWSTR = w!("MCHOSE V9 PRO");
 fn show_window_of(process: u32) {
     // SAFETY: plain window calls; a handle that vanished makes them fail.
     unsafe {
-        let Ok(window) = FindWindowW(PCWSTR::null(), WINDOW_TITLE) else { return };
+        let Ok(window) = FindWindowW(PCWSTR::null(), WINDOW_TITLE) else {
+            return;
+        };
         let mut owner = 0;
         GetWindowThreadProcessId(window, Some(&mut owner));
         if owner == process {
@@ -381,6 +388,10 @@ mod tests {
             SetCursorPos(home.x, home.y).unwrap();
         }
         pump_counting(window, ms(200));
-        assert_eq!(pump_counting(window, ms(500)), 0, "ticks after the pointer left");
+        assert_eq!(
+            pump_counting(window, ms(500)),
+            0,
+            "ticks after the pointer left"
+        );
     }
 }

@@ -204,9 +204,18 @@ mod tests {
             RELEASE.replace("github.com/medeiroz", "github.com/someone-else"),
             RELEASE.replace("releases/download/v0.1.2/", "releases/download/v0.1.3/"),
             RELEASE.replace("https://github.com/", "http://github.com/"),
-            RELEASE.replace("-Setup-0.1.2.exe\",\n                \"state", "-Portable-0.1.2.zip\",\n                \"state"),
-            RELEASE.replace("\"v0.1.2\",\n        \"name\"", "\"nightly\",\n        \"name\""),
-            RELEASE.replace("\"v0.1.2\",\n        \"name\"", "\"v0.1\",\n        \"name\""),
+            RELEASE.replace(
+                "-Setup-0.1.2.exe\",\n                \"state",
+                "-Portable-0.1.2.zip\",\n                \"state",
+            ),
+            RELEASE.replace(
+                "\"v0.1.2\",\n        \"name\"",
+                "\"nightly\",\n        \"name\"",
+            ),
+            RELEASE.replace(
+                "\"v0.1.2\",\n        \"name\"",
+                "\"v0.1\",\n        \"name\"",
+            ),
             RELEASE.replace("\"assets\": [", "\"assets\": [], \"old_assets\": ["),
             RELEASE.replace(
                 "MchoseAudioSwitcher-Setup-0.1.2.exe\",\n                \"state",

@@ -45,6 +45,8 @@ pub struct Texts {
     pub watching_receiver: fn(u32) -> String,
     pub watching_sleep: fn(u32) -> String,
     pub watching_window: &'static str,
+    pub reading: fn(&str) -> String,
+    pub computing_hash: &'static str,
 }
 
 pub static EN: Texts = Texts {
@@ -86,6 +88,8 @@ pub static EN: Texts = Texts {
     watching_receiver: |code| format!("could not watch the receiver connection (error {code})"),
     watching_sleep: |code| format!("could not watch the PC going to sleep (error {code})"),
     watching_window: "watching the window position",
+    reading: |file| format!("reading {file}"),
+    computing_hash: "computing the SHA-256",
 };
 
 pub static PT: Texts = Texts {
@@ -129,6 +133,8 @@ pub static PT: Texts = Texts {
     },
     watching_sleep: |code| format!("não foi possível acompanhar a suspensão do PC (erro {code})"),
     watching_window: "acompanhando a posição da janela",
+    reading: |file| format!("lendo {file}"),
+    computing_hash: "calculando o SHA-256",
 };
 
 /// The primary language part of a Windows language identifier.

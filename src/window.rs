@@ -74,6 +74,8 @@ fn set_labels(ui: &MainWindow, t: &Texts) {
     ui.set_label_speaker(t.speaker_label.into());
     ui.set_label_microphone(t.microphone_label.into());
     ui.set_label_autostart(t.autostart.into());
+    ui.set_label_check_updates(t.check_updates.into());
+    ui.set_label_auto_update(t.auto_update.into());
 }
 
 /// Asks the UI thread for a refresh, from any thread.
@@ -95,6 +97,8 @@ fn refresh(ui: &MainWindow) {
     title_icon::set(WINDOW_TITLE, light);
     ui.set_auto_switch(settings.auto_switch);
     ui.set_autostart(autostart::is_enabled());
+    ui.set_check_updates(settings.check_updates);
+    ui.set_auto_update(settings.auto_update);
 
     let mut error = status.error.unwrap_or_default();
     let audio = CoreAudio::new();
@@ -146,6 +150,20 @@ fn connect(ui: &MainWindow) -> Result<()> {
     ui.on_auto_switch_toggled(move |on| {
         if let Some(ui) = weak.upgrade() {
             edit(&ui, &event, |s| s.auto_switch = on);
+        }
+    });
+
+    let (weak, event) = (ui.as_weak(), changed.clone());
+    ui.on_check_updates_toggled(move |on| {
+        if let Some(ui) = weak.upgrade() {
+            edit(&ui, &event, |s| s.check_updates = on);
+        }
+    });
+
+    let (weak, event) = (ui.as_weak(), changed.clone());
+    ui.on_auto_update_toggled(move |on| {
+        if let Some(ui) = weak.upgrade() {
+            edit(&ui, &event, |s| s.auto_update = on);
         }
     });
 

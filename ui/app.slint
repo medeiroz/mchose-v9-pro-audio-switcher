@@ -1,4 +1,4 @@
-import { CheckBox, ComboBox, VerticalBox } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, ProgressIndicator, VerticalBox } from "std-widgets.slint";
 
 component FieldRow inherits HorizontalLayout {
     in property <string> label;
@@ -33,6 +33,8 @@ export component MainWindow inherits Window {
     in property <string> label-speaker;
     in property <string> label-microphone;
     in property <string> label-autostart;
+    in property <string> label-check-updates;
+    in property <string> label-auto-update;
 
     in property <string> status;
     // The color of the state, from `src/icon.rs`.
@@ -40,6 +42,8 @@ export component MainWindow inherits Window {
     in property <string> error;
     in-out property <bool> auto-switch;
     in-out property <bool> autostart;
+    in-out property <bool> check-updates;
+    in-out property <bool> auto-update;
     in property <[string]> speaker-items;
     in-out property <int> speaker-index;
     in property <[string]> microphone-items;
@@ -47,6 +51,8 @@ export component MainWindow inherits Window {
 
     callback auto-switch-toggled(bool);
     callback autostart-toggled(bool);
+    callback check-updates-toggled(bool);
+    callback auto-update-toggled(bool);
     callback speaker-picked(int);
     callback microphone-picked(int);
 
@@ -95,10 +101,95 @@ export component MainWindow inherits Window {
             toggled => { root.autostart-toggled(self.checked); }
         }
 
+        CheckBox {
+            text: root.label-check-updates;
+            checked <=> root.check-updates;
+            toggled => { root.check-updates-toggled(self.checked); }
+        }
+
+        // Installing on its own only makes sense while updates are looked for.
+        CheckBox {
+            text: root.label-auto-update;
+            enabled: root.check-updates;
+            checked <=> root.auto-update;
+            toggled => { root.auto-update-toggled(self.checked); }
+        }
+
         if root.error != "": Text {
             text: root.error;
             color: #dc2626;
             wrap: word-wrap;
+        }
+    }
+}
+
+// The window of the short-lived `--update` process; the texts come from
+// `src/i18n.rs`, filled by `src/update/popup.rs`.
+export component UpdateWindow inherits Window {
+    title: "MCHOSE V9 PRO";
+    preferred-width: 420px;
+    min-width: 360px;
+
+    in property <string> message;
+    // A warning or an error under the message; empty hides it.
+    in property <string> note;
+    // What is happening now, such as "Downloading…"; empty hides it.
+    in property <string> phase;
+    // From 0 to 1; negative hides the bar.
+    in property <float> progress: -1;
+    // Disables the buttons while the update runs.
+    in property <bool> busy;
+    // An empty label hides its button.
+    in property <string> label-now;
+    in property <string> label-later;
+    in property <string> label-open;
+
+    callback now();
+    callback later();
+    callback open-page();
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+
+        Text {
+            text: root.message;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+
+        if root.note != "": Text {
+            text: root.note;
+            wrap: word-wrap;
+        }
+
+        if root.phase != "": Text { text: root.phase; }
+
+        if root.progress >= 0: ProgressIndicator {
+            progress: root.progress;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+
+            if root.label-open != "": Button {
+                text: root.label-open;
+                enabled: !root.busy;
+                clicked => { root.open-page(); }
+            }
+            if root.label-later != "": Button {
+                text: root.label-later;
+                enabled: !root.busy;
+                clicked => { root.later(); }
+            }
+            if root.label-now != "": Button {
+                text: root.label-now;
+                primary: true;
+                enabled: !root.busy;
+                clicked => { root.now(); }
+            }
         }
     }
 }

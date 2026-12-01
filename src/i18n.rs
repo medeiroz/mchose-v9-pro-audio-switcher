@@ -28,6 +28,16 @@ pub struct Texts {
     pub speaker_label: &'static str,
     pub microphone_label: &'static str,
     pub autostart: &'static str,
+    pub check_updates: &'static str,
+    pub auto_update: &'static str,
+    // Update popup: the new version, then the one installed.
+    pub update_available: fn(&str, &str) -> String,
+    pub update_now: &'static str,
+    pub update_later: &'static str,
+    pub update_downloading: &'static str,
+    pub update_installing: &'static str,
+    pub update_open_page: &'static str,
+    pub update_no_checksum: &'static str,
     // Log and errors.
     pub started: &'static str,
     pub receiver: &'static str,
@@ -55,6 +65,14 @@ pub struct Texts {
     pub installer_hash_missing: &'static str,
     pub installer_hash_mismatch: &'static str,
     pub starting_installer: fn(&str) -> String,
+    // Read by the update check of the tasks that follow; drop the allows then.
+    #[allow(dead_code)]
+    pub updates_checking: &'static str,
+    #[allow(dead_code)]
+    pub update_found: fn(&str) -> String,
+    pub update_failed: &'static str,
+    #[allow(dead_code)]
+    pub update_installed_silently: &'static str,
 }
 
 pub static EN: Texts = Texts {
@@ -80,6 +98,17 @@ pub static EN: Texts = Texts {
     speaker_label: "Speaker",
     microphone_label: "Microphone",
     autostart: "Start with Windows",
+    check_updates: "Check for updates",
+    auto_update: "Install updates automatically",
+    update_available: |new, current| {
+        format!("Version {new} is available. You are using version {current}.")
+    },
+    update_now: "Update now",
+    update_later: "Later",
+    update_downloading: "Downloading…",
+    update_installing: "Installing…",
+    update_open_page: "Open the download page",
+    update_no_checksum: "This release has no checksum to verify the installer, so it cannot be installed automatically. Download it from the release page.",
     started: "started",
     receiver: "receiver",
     fatal_error: "fatal error",
@@ -106,6 +135,10 @@ pub static EN: Texts = Texts {
     installer_hash_missing: "the release has no SHA-256 to check the file against",
     installer_hash_mismatch: "the downloaded file does not match the release SHA-256",
     starting_installer: |file| format!("starting {file}"),
+    updates_checking: "checking for updates",
+    update_found: |version| format!("version {version} found"),
+    update_failed: "the update failed",
+    update_installed_silently: "starting the update installer in the background",
 };
 
 pub static PT: Texts = Texts {
@@ -131,6 +164,17 @@ pub static PT: Texts = Texts {
     speaker_label: "Alto-falante",
     microphone_label: "Microfone",
     autostart: "Iniciar com o Windows",
+    check_updates: "Procurar atualizações",
+    auto_update: "Instalar atualizações automaticamente",
+    update_available: |new, current| {
+        format!("A versão {new} está disponível. Você está usando a versão {current}.")
+    },
+    update_now: "Atualizar agora",
+    update_later: "Depois",
+    update_downloading: "Baixando…",
+    update_installing: "Instalando…",
+    update_open_page: "Abrir a página de download",
+    update_no_checksum: "Esta versão não traz o hash para conferir o instalador, então não pode ser instalada automaticamente. Baixe pela página da versão.",
     started: "iniciado",
     receiver: "receptor",
     fatal_error: "erro fatal",
@@ -159,6 +203,10 @@ pub static PT: Texts = Texts {
     installer_hash_missing: "a versão não traz SHA-256 para conferir o arquivo",
     installer_hash_mismatch: "o arquivo baixado não confere com o SHA-256 da versão",
     starting_installer: |file| format!("iniciando {file}"),
+    updates_checking: "procurando atualizações",
+    update_found: |version| format!("versão {version} encontrada"),
+    update_failed: "a atualização falhou",
+    update_installed_silently: "iniciando o instalador da atualização em segundo plano",
 };
 
 /// The primary language part of a Windows language identifier.
@@ -192,6 +240,32 @@ mod tests {
         }
         for id in [0x0409, 0x0809, 0x0C0A, 0x0407, 0x0000] {
             assert!(std::ptr::eq(for_language(id), &EN), "{id:#06x}");
+        }
+    }
+
+    #[test]
+    fn update_texts_are_filled_in_both_languages() {
+        for t in [&EN, &PT] {
+            let fixed = [
+                t.check_updates,
+                t.auto_update,
+                t.update_now,
+                t.update_later,
+                t.update_downloading,
+                t.update_installing,
+                t.update_open_page,
+                t.update_no_checksum,
+                t.updates_checking,
+                t.update_failed,
+                t.update_installed_silently,
+            ];
+            for text in fixed {
+                assert!(!text.trim().is_empty());
+            }
+            let available = (t.update_available)("0.1.5", "0.1.2");
+            assert!(available.contains("0.1.5") && available.contains("0.1.2"), "{available}");
+            let found = (t.update_found)("0.1.5");
+            assert!(found.contains("0.1.5"), "{found}");
         }
     }
 }

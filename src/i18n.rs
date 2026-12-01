@@ -50,6 +50,11 @@ pub struct Texts {
     pub fetching: fn(&str) -> String,
     pub response_too_large: &'static str,
     pub response_incomplete: &'static str,
+    pub installer_size_unacceptable: &'static str,
+    pub installer_size_mismatch: &'static str,
+    pub installer_hash_missing: &'static str,
+    pub installer_hash_mismatch: &'static str,
+    pub starting_installer: fn(&str) -> String,
 }
 
 pub static EN: Texts = Texts {
@@ -96,6 +101,11 @@ pub static EN: Texts = Texts {
     fetching: |url| format!("downloading {url}"),
     response_too_large: "the response is too large",
     response_incomplete: "the response ended early",
+    installer_size_unacceptable: "the release reports an installer size that is not acceptable",
+    installer_size_mismatch: "the downloaded file has a different size than the release",
+    installer_hash_missing: "the release has no SHA-256 to check the file against",
+    installer_hash_mismatch: "the downloaded file does not match the release SHA-256",
+    starting_installer: |file| format!("starting {file}"),
 };
 
 pub static PT: Texts = Texts {
@@ -144,6 +154,11 @@ pub static PT: Texts = Texts {
     fetching: |url| format!("baixando {url}"),
     response_too_large: "a resposta é grande demais",
     response_incomplete: "a resposta terminou antes do fim",
+    installer_size_unacceptable: "a versão informa um tamanho de instalador inaceitável",
+    installer_size_mismatch: "o arquivo baixado tem tamanho diferente do da versão",
+    installer_hash_missing: "a versão não traz SHA-256 para conferir o arquivo",
+    installer_hash_mismatch: "o arquivo baixado não confere com o SHA-256 da versão",
+    starting_installer: |file| format!("iniciando {file}"),
 };
 
 /// The primary language part of a Windows language identifier.

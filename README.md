@@ -76,7 +76,7 @@ with the release, and it is not run if the two differ. A release without that di
 installed automatically: the popup offers its download page instead.
 
 As with the manual install, the installer is not signed. A check that fails (no network, for
-example) is tried again an hour later, up to three times a day.
+example) is tried again an hour later, up to three attempts a day.
 
 ## Footprint
 

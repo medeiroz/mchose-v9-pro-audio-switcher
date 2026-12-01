@@ -76,7 +76,7 @@ com a versão, e não é executado se os dois forem diferentes. Uma versão sem 
 instalada sozinha: o popup oferece a página de download.
 
 Como na instalação manual, o instalador não é assinado. Uma consulta que falha (sem rede, por
-exemplo) é repetida uma hora depois, no máximo três vezes por dia.
+exemplo) é repetida uma hora depois, até três tentativas por dia.
 
 ## Consumo
 

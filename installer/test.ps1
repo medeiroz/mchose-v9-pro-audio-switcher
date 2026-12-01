@@ -38,8 +38,8 @@ function Assert-That($condition, $what) {
     if (-not $condition) { throw "FAILED: $what" }
     Write-Host "ok: $what"
 }
-function Install-App {
-    $p = Start-Process $Setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
+function Install-App([string[]]$Extra = @()) {
+    $p = Start-Process $Setup -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + $Extra) -PassThru
     if (-not $p.WaitForExit(120000)) { throw 'the installer did not finish' }
     Assert-That ($p.ExitCode -eq 0) "installer exit code $($p.ExitCode)"
 }
@@ -82,10 +82,22 @@ try {
     Assert-That ((Get-Autostart) -eq $command) 'it now points to the installed program'
 
     Write-Host '--- upgrade while the app runs'
-    [void](Start-App)
+    $canRun = Start-App
     Install-App
     Assert-That (-not (Get-Installed)) 'the running app was closed'
     Assert-That (Test-Path $exe) 'the program is in place'
+
+    Write-Host '--- silent upgrade with /RELAUNCH=1'
+    Install-App -Extra '/RELAUNCH=1'
+    Start-Sleep -Seconds 3
+    if ($canRun) {
+        Assert-That ([bool](Get-Installed)) 'the app was opened again'
+    } else {
+        Write-Warning 'the app does not stay running here; the reopen check is skipped'
+    }
+    # The later scenarios start from a closed app.
+    Get-Installed | Stop-Process -Force -Confirm:$false
+    Start-Sleep -Milliseconds 500
 
     Write-Host '--- uninstall while the app runs'
     New-Item -ItemType Directory -Force (Split-Path $marker) | Out-Null

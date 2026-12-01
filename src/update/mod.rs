@@ -83,7 +83,7 @@ pub fn run() -> Result<i32> {
 
     let texts = i18n::current();
     store.log(texts.updates_checking);
-    match check(&store, &settings, &mut state, !forced, current, now) {
+    match check(&store, &settings, &mut state, forced, current, now) {
         Ok(()) => Ok(0),
         Err(e) => {
             store.log(&format!("{}: {e:#}", texts.update_failed));
@@ -96,35 +96,37 @@ pub fn run() -> Result<i32> {
     }
 }
 
-/// Asks GitHub and acts on the answer. A successful check is recorded, except
-/// that a silent install records it only once the installer started, so a
-/// failed download or verification does not use up the day.
+/// Asks GitHub and acts on the answer. A successful check is recorded (saved
+/// unless `forced`), except that a silent install records it only once the
+/// installer started, so a failed download or verification does not use up
+/// the day.
 fn check(
     store: &Store,
     settings: &Settings,
     state: &mut State,
-    persist: bool,
+    forced: bool,
     current: Version,
     now: u64,
 ) -> Result<()> {
     let texts = i18n::current();
     let body = http::get(RELEASE_API, MAX_RELEASE_JSON)?;
     let Some(release) = newer(parse_release(&body)?, current) else {
-        record_check(store, state, persist, now);
+        record_check(store, state, !forced, now);
         return Ok(());
     };
     store.log(&(texts.update_found)(&release.version.to_string()));
 
     // Without a checksum nothing is installed unattended: the popup then
-    // offers only the release page.
-    if settings.check_updates && settings.auto_update && release.sha256.is_some() {
-        store.log(texts.update_installed_silently);
+    // offers only the release page. A forced debug run only ever shows it.
+    if !forced && settings.check_updates && settings.auto_update && release.sha256.is_some() {
+        store.log(&(texts.fetching)(&release.url));
         install::install(&release, &mut |_, _| {})?;
-        record_check(store, state, persist, now);
+        store.log(texts.update_installed_silently);
+        record_check(store, state, !forced, now);
         return Ok(());
     }
 
-    record_check(store, state, persist, now);
+    record_check(store, state, !forced, now);
     let owned = release.clone();
     popup::show(&release, current, move |progress| install::install(&owned, progress))
 }

@@ -68,15 +68,27 @@ pub fn run(open_window: bool) -> Result<()> {
         tray.open_window();
     }
 
-    let mut launcher = Launcher::new()?;
-    launcher.set_enabled(updates_on(&settings));
+    // Without its timer the tray still switches; it only never checks for updates.
+    let mut launcher = match Launcher::new() {
+        Ok(launcher) => Some(launcher),
+        Err(e) => {
+            tray.store
+                .log(&format!("{}: {e:#}", i18n::current().starting_update));
+            None
+        }
+    };
+    if let Some(launcher) = &mut launcher {
+        launcher.set_enabled(updates_on(&settings));
+    }
 
     let mut debouncer = Debouncer::new(SETTLE);
     // Index 0, 1, 2 below; the launcher's timer and child come after them.
     let fixed = [wake.raw(), settings_changed.raw(), open_requested.raw()];
     loop {
         let mut handles = fixed.to_vec();
-        handles.extend(launcher.handles());
+        if let Some(launcher) = &launcher {
+            handles.extend(launcher.handles());
+        }
         let timeout = debouncer
             .wait(Instant::now())
             .map_or(INFINITE, |d| d.as_millis() as u32 + 1);
@@ -89,7 +101,7 @@ pub fn run(open_window: bool) -> Result<()> {
             let error = windows::core::Error::from_thread();
             // Only the child's handle can have gone bad; without it the same
             // wait would fail again at once, so stop instead of spinning.
-            if launcher.forget_child() {
+            if launcher.as_mut().is_some_and(Launcher::forget_child) {
                 continue;
             }
             tray.store
@@ -105,11 +117,15 @@ pub fn run(open_window: bool) -> Result<()> {
         if index == 1 {
             let settings: Settings = tray.store.load(SETTINGS);
             tray.auto_switch.set_checked(settings.auto_switch);
-            launcher.set_enabled(updates_on(&settings));
+            if let Some(launcher) = &mut launcher {
+                launcher.set_enabled(updates_on(&settings));
+            }
         } else if index == 2 {
             tray.open_window();
         } else if (fixed.len()..handles.len()).contains(&index) {
-            launcher.on_wake(handles[index]);
+            if let Some(launcher) = &mut launcher {
+                launcher.on_wake(handles[index]);
+            }
         }
 
         while let Ok(event) = receiver.try_recv() {

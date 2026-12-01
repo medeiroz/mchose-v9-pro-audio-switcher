@@ -74,11 +74,18 @@ pub fn install(release: &Release, progress: &mut dyn FnMut(u64, u64)) -> Result<
     }
     let path = installer_path(release.version);
     http::download(&release.url, &path, progress)?;
-    if let Err(e) = verify(&path, release) {
-        let _ = fs::remove_file(&path);
-        return Err(e);
-    }
+    verify_or_delete(&path, release)?;
     run_installer(&path)
+}
+
+/// `verify`, deleting the file when it fails so it can never be run; the
+/// error is verify's, whether or not the delete worked.
+fn verify_or_delete(path: &Path, release: &Release) -> Result<()> {
+    let result = verify(path, release);
+    if result.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    result
 }
 
 fn run_installer(path: &Path) -> Result<()> {
@@ -168,6 +175,24 @@ mod tests {
 
         let missing = why(verify(&tmp.0.join("nope.exe"), &release(size, Some(digest))));
         assert!(missing.contains("nope.exe"), "{missing}");
+    }
+
+    #[test]
+    fn a_file_that_fails_verification_is_deleted() {
+        let tmp = TempDir::new("install-delete");
+        let (path, mut digest) = file_with(&tmp, CONTENT);
+        digest[0] ^= 1;
+        let err = why(verify_or_delete(&path, &release(CONTENT.len() as u64, Some(digest))));
+        assert!(err.contains(i18n::current().installer_hash_mismatch), "{err}");
+        assert!(!path.exists(), "the bad file is gone");
+    }
+
+    #[test]
+    fn a_file_that_passes_verification_is_kept() {
+        let tmp = TempDir::new("install-keep");
+        let (path, digest) = file_with(&tmp, CONTENT);
+        verify_or_delete(&path, &release(CONTENT.len() as u64, Some(digest))).unwrap();
+        assert!(path.exists());
     }
 
     #[test]

@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::WAIT_OBJECT_0;
+use windows::Win32::Foundation::{WAIT_FAILED, WAIT_OBJECT_0};
 use windows::Win32::System::Threading::INFINITE;
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, DispatchMessageW, FindWindowW, GetWindowThreadProcessId,
@@ -24,6 +24,8 @@ use crate::model::{Light, Memory, Settings, Status};
 use crate::signal::{Debouncer, Headset};
 use crate::store::{Store, MEMORY, SETTINGS, STATUS};
 use crate::switching;
+use crate::update;
+use crate::update::launcher::Launcher;
 use crate::view::status_text;
 use crate::win::audio::CoreAudio;
 use crate::win::autostart;
@@ -66,24 +68,48 @@ pub fn run(open_window: bool) -> Result<()> {
         tray.open_window();
     }
 
+    let mut launcher = Launcher::new()?;
+    launcher.set_enabled(updates_on(&settings));
+
     let mut debouncer = Debouncer::new(SETTLE);
-    let handles = [wake.raw(), settings_changed.raw(), open_requested.raw()];
+    // Index 0, 1, 2 below; the launcher's timer and child come after them.
+    let fixed = [wake.raw(), settings_changed.raw(), open_requested.raw()];
     loop {
+        let mut handles = fixed.to_vec();
+        handles.extend(launcher.handles());
         let timeout = debouncer
             .wait(Instant::now())
             .map_or(INFINITE, |d| d.as_millis() as u32 + 1);
-        // SAFETY: the handles stay open for as long as the loop runs.
+        // SAFETY: the handles stay open for as long as the loop runs; the
+        // child's handle lives in `launcher` until `on_wake` drops it.
         let woke = unsafe {
             MsgWaitForMultipleObjectsEx(Some(&handles), timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
         };
+        if woke == WAIT_FAILED {
+            let error = windows::core::Error::from_thread();
+            // Only the child's handle can have gone bad; without it the same
+            // wait would fail again at once, so stop instead of spinning.
+            if launcher.forget_child() {
+                continue;
+            }
+            tray.store
+                .log(&format!("{}: {error}", i18n::current().fatal_error));
+            break;
+        }
         if !pump_messages() {
             break;
         }
-        if woke.0 == WAIT_OBJECT_0.0 + 1 {
-            tray.auto_switch
-                .set_checked(tray.store.load::<Settings>(SETTINGS).auto_switch);
-        } else if woke.0 == WAIT_OBJECT_0.0 + 2 {
+        // `WAIT_OBJECT_0 + i` is handle `i`; `WAIT_OBJECT_0 + len` is window
+        // input, and timeouts or other results land past the end.
+        let index = woke.0.wrapping_sub(WAIT_OBJECT_0.0) as usize;
+        if index == 1 {
+            let settings: Settings = tray.store.load(SETTINGS);
+            tray.auto_switch.set_checked(settings.auto_switch);
+            launcher.set_enabled(updates_on(&settings));
+        } else if index == 2 {
             tray.open_window();
+        } else if (fixed.len()..handles.len()).contains(&index) {
+            launcher.on_wake(handles[index]);
         }
 
         while let Ok(event) = receiver.try_recv() {
@@ -132,7 +158,14 @@ pub fn run(open_window: bool) -> Result<()> {
         }
     }
     tray.close_window();
+    // Dropping `launcher` leaves a running `--update` alone: it may be installing.
     Ok(())
+}
+
+/// Whether the tray starts `--update`: the option is on and this is a release
+/// build, which knows its version.
+fn updates_on(settings: &Settings) -> bool {
+    settings.check_updates && update::release::current().is_some()
 }
 
 /// "Start with Windows" is on by default; applied once.

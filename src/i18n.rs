@@ -69,6 +69,7 @@ pub struct Texts {
     pub update_found: fn(&str) -> String,
     pub update_failed: &'static str,
     pub update_installed_silently: &'static str,
+    pub starting_update: &'static str,
 }
 
 pub static EN: Texts = Texts {
@@ -135,6 +136,7 @@ pub static EN: Texts = Texts {
     update_found: |version| format!("version {version} found"),
     update_failed: "the update failed",
     update_installed_silently: "starting the update installer in the background",
+    starting_update: "starting the update check",
 };
 
 pub static PT: Texts = Texts {
@@ -203,6 +205,7 @@ pub static PT: Texts = Texts {
     update_found: |version| format!("versão {version} encontrada"),
     update_failed: "a atualização falhou",
     update_installed_silently: "iniciando o instalador da atualização em segundo plano",
+    starting_update: "iniciando a verificação de atualizações",
 };
 
 /// The primary language part of a Windows language identifier.
@@ -254,6 +257,7 @@ mod tests {
                 t.updates_checking,
                 t.update_failed,
                 t.update_installed_silently,
+                t.starting_update,
             ];
             for text in fixed {
                 assert!(!text.trim().is_empty());

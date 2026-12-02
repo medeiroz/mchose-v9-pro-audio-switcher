@@ -230,21 +230,32 @@ struct Tray {
     query_battery: Arc<Event>,
 }
 
+/// The icon's menu: Open, Automatic switching, then the installed version
+/// greyed out between two lines (it is there to be read), and Quit. Returns
+/// the items the loop reacts to.
+fn build_menu(
+    texts: &i18n::Texts,
+    version: String,
+    auto_switch: bool,
+) -> Result<(Menu, MenuItem, CheckMenuItem, MenuItem)> {
+    let open = MenuItem::new(texts.open, true, None);
+    let auto_switch = CheckMenuItem::new(texts.auto_switch, true, auto_switch, None);
+    let quit = MenuItem::new(texts.quit, true, None);
+    let menu = Menu::new();
+    menu.append(&open)?;
+    menu.append(&auto_switch)?;
+    menu.append(&PredefinedMenuItem::separator())?;
+    menu.append(&MenuItem::new(version, false, None))?;
+    menu.append(&PredefinedMenuItem::separator())?;
+    menu.append(&quit)?;
+    Ok((menu, open, auto_switch, quit))
+}
+
 impl Tray {
     fn new(store: Store, status_changed: Event, auto_switch: bool) -> Result<Tray> {
         let texts = i18n::current();
-        let open = MenuItem::new(texts.open, true, None);
-        let auto_switch = CheckMenuItem::new(texts.auto_switch, true, auto_switch, None);
-        let quit = MenuItem::new(texts.quit, true, None);
-        let menu = Menu::new();
-        menu.append(&open)?;
-        menu.append(&auto_switch)?;
-        // The installed version, greyed out: it is there to be read.
         let version = version_line(texts, release::current());
-        menu.append(&PredefinedMenuItem::separator())?;
-        menu.append(&MenuItem::new(version, false, None))?;
-        menu.append(&PredefinedMenuItem::separator())?;
-        menu.append(&quit)?;
+        let (menu, open, auto_switch, quit) = build_menu(texts, version, auto_switch)?;
         let status = Status::default();
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
@@ -396,6 +407,24 @@ mod tests {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetCursorPos, PostMessageW, SetCursorPos, WM_MOUSEMOVE, WM_TIMER,
     };
+
+    #[test]
+    fn the_menu_shows_a_greyed_out_version_above_quit() {
+        use tray_icon::menu::MenuItemKind;
+        let (menu, ..) = build_menu(&i18n::EN, "Version 0.1.4".into(), true).unwrap();
+        let items = menu.items();
+        assert_eq!(items.len(), 6, "open, switching, line, version, line, quit");
+        let text = |item: &MenuItemKind| match item {
+            MenuItemKind::MenuItem(item) => Some((item.text(), item.is_enabled())),
+            _ => None,
+        };
+        assert_eq!(text(&items[0]), Some(("Open".to_string(), true)));
+        assert!(matches!(items[1], MenuItemKind::Check(_)));
+        assert!(matches!(items[2], MenuItemKind::Predefined(_)), "a line");
+        assert_eq!(text(&items[3]), Some(("Version 0.1.4".to_string(), false)));
+        assert!(matches!(items[4], MenuItemKind::Predefined(_)), "a line");
+        assert_eq!(text(&items[5]), Some(("Quit".to_string(), true)));
+    }
 
     /// Delivers messages for a while, counting the timer ticks of `window`.
     fn pump_counting(window: HWND, time: Duration) -> u32 {

@@ -5,6 +5,8 @@ use anyhow::Context;
 use serde::Deserialize;
 use std::fmt;
 
+use crate::i18n::Texts;
+
 /// Where the newest stable release is published.
 pub const RELEASE_API: &str =
     "https://api.github.com/repos/medeiroz/mchose-v9-pro-audio-switcher/releases/latest";
@@ -55,6 +57,11 @@ pub fn version_text(current: Option<Version>) -> String {
         Some(version) => version.to_string(),
         None => format!("{} (dev)", env!("CARGO_PKG_VERSION")),
     }
+}
+
+/// "Version 0.1.4" in the user's language, for the window and the tray menu.
+pub fn version_line(texts: &Texts, current: Option<Version>) -> String {
+    (texts.version_label)(&version_text(current))
 }
 
 /// A stable release with an installer we are willing to download.
@@ -252,6 +259,14 @@ mod tests {
             current().map(|v| v.to_string()).as_deref(),
             option_env!("APP_VERSION")
         );
+    }
+
+    #[test]
+    fn the_version_line_follows_the_language() {
+        use crate::i18n::{EN, PT};
+        assert_eq!(version_line(&EN, Some(Version(0, 1, 4))), "Version 0.1.4");
+        assert_eq!(version_line(&PT, Some(Version(0, 1, 4))), "Versão 0.1.4");
+        assert!(version_line(&PT, None).ends_with("(dev)"));
     }
 
     #[test]

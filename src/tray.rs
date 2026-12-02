@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{WAIT_FAILED, WAIT_OBJECT_0};
@@ -26,6 +26,7 @@ use crate::store::{Store, MEMORY, SETTINGS, STATUS};
 use crate::switching;
 use crate::update;
 use crate::update::launcher::Launcher;
+use crate::update::release::{self, version_line};
 use crate::view::status_text;
 use crate::win::audio::CoreAudio;
 use crate::win::autostart;
@@ -238,6 +239,11 @@ impl Tray {
         let menu = Menu::new();
         menu.append(&open)?;
         menu.append(&auto_switch)?;
+        // The installed version, greyed out: it is there to be read.
+        let version = version_line(texts, release::current());
+        menu.append(&PredefinedMenuItem::separator())?;
+        menu.append(&MenuItem::new(version, false, None))?;
+        menu.append(&PredefinedMenuItem::separator())?;
         menu.append(&quit)?;
         let status = Status::default();
         let icon = TrayIconBuilder::new()

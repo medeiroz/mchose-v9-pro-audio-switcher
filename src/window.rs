@@ -77,8 +77,8 @@ fn set_labels(ui: &MainWindow, t: &Texts) {
     ui.set_label_check_updates(t.check_updates.into());
     ui.set_label_auto_update(t.auto_update.into());
     ui.set_label_check_now(t.check_now.into());
-    let shown = crate::update::release::version_text(crate::update::release::current());
-    ui.set_label_version((t.version_label)(&shown).into());
+    let version = crate::update::release::version_line(t, crate::update::release::current());
+    ui.set_label_version(version.into());
     ui.set_can_check_updates(crate::update::can_check());
 }
 

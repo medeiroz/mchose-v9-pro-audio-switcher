@@ -71,6 +71,11 @@ Duas caixas na janela:
   popup. O programa baixa o instalador, instala em segundo plano e se reabre; o ícone da bandeja
   some por alguns segundos.
 
+A janela também mostra a versão instalada, com um botão **Verificar agora** que consulta o GitHub
+na hora, independentemente das duas caixas. Ele sempre responde numa janela: a oferta, "você já tem
+a versão mais recente" ou o motivo da falha. Nunca instala sozinho. Um build feito localmente não
+tem número de versão para comparar, então mostra "(dev)" e fica sem o botão.
+
 Nos dois casos, o instalador baixado é conferido contra o hash SHA-256 que o GitHub publica junto
 com a versão, e não é executado se os dois forem diferentes. Uma versão sem esse hash nunca é
 instalada sozinha: o popup oferece a página de download.

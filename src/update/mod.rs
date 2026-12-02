@@ -43,6 +43,34 @@ fn exit_code_after_failure(state: &mut State, now: u64) -> i32 {
     }
 }
 
+/// Asks GitHub for the latest stable release; `None` when it has no installer
+/// we would accept.
+fn fetch_latest() -> Result<Option<Release>> {
+    let body = http::get(RELEASE_API, MAX_RELEASE_JSON)?;
+    parse_release(&body)
+}
+
+/// What a manual check found.
+#[derive(Debug, PartialEq, Eq)]
+enum Manual {
+    UpToDate,
+    Offer(Release),
+    Failed(String),
+}
+
+fn manual_outcome(fetched: Result<Option<Release>>, current: Version) -> Manual {
+    match fetched {
+        Ok(release) => newer(release, current).map_or(Manual::UpToDate, Manual::Offer),
+        Err(e) => Manual::Failed(format!("{e:#}")),
+    }
+}
+
+/// Whether this build can look for updates: a release build (it knows its
+/// version), or a debug build told one through `MCHOSE_UPDATE_CURRENT`.
+pub fn can_check() -> bool {
+    current_version().0.is_some()
+}
+
 /// The version to compare against, and whether the daily schedule is skipped.
 /// Debug builds read `MCHOSE_UPDATE_CURRENT` (e.g. `0.0.1`) so the popup can be
 /// seen without a new release; release builds never do.
@@ -96,6 +124,44 @@ pub fn run() -> Result<i32> {
     }
 }
 
+/// `--update --now`, started by the window's "Check now" button. Unlike the
+/// daily check it ignores the schedule and the "Check for updates" option,
+/// never installs unattended, and always answers in a window: the offer, that
+/// nothing newer exists, or why the check failed. A check that reached GitHub
+/// counts as the day's check.
+pub fn run_now() -> Result<i32> {
+    let texts = i18n::current();
+    let Some(_claim) = events::claim(events::UPDATE_MUTEX) else {
+        popup::show_message(texts.update_in_progress)?;
+        return Ok(0);
+    };
+    let (Some(current), forced) = current_version() else {
+        return Ok(0);
+    };
+    let store = Store::new(Store::default_dir());
+    install::clean_leftovers(&std::env::temp_dir());
+    store.log(texts.updates_checking);
+    let mut state: State = store.load(store::UPDATE);
+    let now = unix_now();
+    match manual_outcome(fetch_latest(), current) {
+        Manual::UpToDate => {
+            record_check(&store, &mut state, !forced, now);
+            popup::show_message(&(texts.update_up_to_date)(&current.to_string()))?;
+        }
+        Manual::Offer(release) => {
+            store.log(&(texts.update_found)(&release.version.to_string()));
+            record_check(&store, &mut state, !forced, now);
+            let owned = release.clone();
+            popup::show(&release, current, move |progress| install::install(&owned, progress))?;
+        }
+        Manual::Failed(error) => {
+            store.log(&format!("{}: {error}", texts.update_failed));
+            popup::show_message(&format!("{} {error}", texts.update_check_failed))?;
+        }
+    }
+    Ok(0)
+}
+
 /// Asks GitHub and acts on the answer. A successful check is recorded (saved
 /// unless `forced`), except that a silent install records it only once the
 /// installer started, so a failed download or verification does not use up
@@ -109,8 +175,7 @@ fn check(
     now: u64,
 ) -> Result<()> {
     let texts = i18n::current();
-    let body = http::get(RELEASE_API, MAX_RELEASE_JSON)?;
-    let Some(release) = newer(parse_release(&body)?, current) else {
+    let Some(release) = newer(fetch_latest()?, current) else {
         record_check(store, state, !forced, now);
         return Ok(());
     };
@@ -198,6 +263,30 @@ mod tests {
             newer(Some(release(Version(1, 0, 0))), current),
             Some(release(Version(1, 0, 0)))
         );
+    }
+
+    #[test]
+    fn a_manual_check_reports_up_to_date_an_offer_or_a_failure() {
+        let current = Version(0, 1, 9);
+        assert_eq!(manual_outcome(Ok(None), current), Manual::UpToDate);
+        assert_eq!(
+            manual_outcome(Ok(Some(release(Version(0, 1, 9)))), current),
+            Manual::UpToDate,
+            "the same version is up to date"
+        );
+        assert_eq!(
+            manual_outcome(Ok(Some(release(Version(0, 1, 8)))), current),
+            Manual::UpToDate,
+            "an older release is no update"
+        );
+        assert_eq!(
+            manual_outcome(Ok(Some(release(Version(0, 1, 10)))), current),
+            Manual::Offer(release(Version(0, 1, 10)))
+        );
+        match manual_outcome(Err(anyhow::anyhow!("offline")), current) {
+            Manual::Failed(text) => assert!(text.contains("offline"), "{text}"),
+            other => panic!("expected a failure, got {other:?}"),
+        }
     }
 
     #[test]

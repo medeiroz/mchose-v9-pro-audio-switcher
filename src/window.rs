@@ -76,6 +76,10 @@ fn set_labels(ui: &MainWindow, t: &Texts) {
     ui.set_label_autostart(t.autostart.into());
     ui.set_label_check_updates(t.check_updates.into());
     ui.set_label_auto_update(t.auto_update.into());
+    ui.set_label_check_now(t.check_now.into());
+    let shown = crate::update::release::version_text(crate::update::release::current());
+    ui.set_label_version((t.version_label)(&shown).into());
+    ui.set_can_check_updates(crate::update::can_check());
 }
 
 /// Asks the UI thread for a refresh, from any thread.
@@ -164,6 +168,31 @@ fn connect(ui: &MainWindow) -> Result<()> {
     ui.on_auto_update_toggled(move |on| {
         if let Some(ui) = weak.upgrade() {
             edit(&ui, &event, |s| s.auto_update = on);
+        }
+    });
+
+    // The button starts `--update --now`, which answers in its own window; the
+    // button stays off until that process ends.
+    let weak = ui.as_weak();
+    ui.on_check_now(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let started = std::env::current_exe()
+            .and_then(|exe| std::process::Command::new(exe).args(["--update", "--now"]).spawn());
+        match started {
+            Ok(mut child) => {
+                ui.set_checking(true);
+                let weak = weak.clone();
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                    // Fails only while the window is closing.
+                    let _ = weak.upgrade_in_event_loop(|ui| ui.set_checking(false));
+                });
+            }
+            Err(e) => {
+                let error = format!("{}: {e}", i18n::current().starting_update);
+                Store::new(Store::default_dir()).log(&error);
+                ui.set_error(error.into());
+            }
         }
     });
 

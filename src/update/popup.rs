@@ -106,6 +106,22 @@ pub fn show(
     Ok(())
 }
 
+/// Shows a plain answer with one "Close" button and returns when the window
+/// closes.
+pub fn show_message(message: &str) -> Result<()> {
+    let ui = UpdateWindow::new()?;
+    ui.set_message(message.into());
+    ui.set_label_later(i18n::current().update_close.into());
+    let weak = ui.as_weak();
+    ui.on_later(move || {
+        if let Some(ui) = weak.upgrade() {
+            let _ = ui.hide();
+        }
+    });
+    ui.run()?;
+    Ok(())
+}
+
 /// Opens the latest release in the default browser.
 fn open_release_page() {
     // SAFETY: constant null-terminated strings and no owner window.

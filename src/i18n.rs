@@ -30,8 +30,16 @@ pub struct Texts {
     pub autostart: &'static str,
     pub check_updates: &'static str,
     pub auto_update: &'static str,
+    // The "check now" button and the version shown next to it.
+    pub check_now: &'static str,
+    pub version_label: fn(&str) -> String,
     // Update popup: the new version, then the one installed.
     pub update_available: fn(&str, &str) -> String,
+    // Answers to a manual check that found no update to offer.
+    pub update_up_to_date: fn(&str) -> String,
+    pub update_close: &'static str,
+    pub update_check_failed: &'static str,
+    pub update_in_progress: &'static str,
     pub update_now: &'static str,
     pub update_later: &'static str,
     pub update_downloading: &'static str,
@@ -97,6 +105,12 @@ pub static EN: Texts = Texts {
     autostart: "Start with Windows",
     check_updates: "Check for updates",
     auto_update: "Update automatically",
+    check_now: "Check now",
+    version_label: |version| format!("Version {version}"),
+    update_up_to_date: |version| format!("You already have the latest version ({version})."),
+    update_close: "Close",
+    update_check_failed: "Could not check for updates:",
+    update_in_progress: "An update check is already running.",
     update_available: |new, current| {
         format!("Version {new} is available. You are using version {current}.")
     },
@@ -164,6 +178,12 @@ pub static PT: Texts = Texts {
     autostart: "Iniciar com o Windows",
     check_updates: "Verificar atualizações",
     auto_update: "Atualizar automaticamente",
+    check_now: "Verificar agora",
+    version_label: |version| format!("Versão {version}"),
+    update_up_to_date: |version| format!("Você já tem a versão mais recente ({version})."),
+    update_close: "Fechar",
+    update_check_failed: "Não foi possível verificar as atualizações:",
+    update_in_progress: "Já existe uma verificação em andamento.",
     update_available: |new, current| {
         format!("A versão {new} está disponível. Você está usando a versão {current}.")
     },
@@ -258,10 +278,18 @@ mod tests {
                 t.update_failed,
                 t.update_installed_silently,
                 t.starting_update,
+                t.check_now,
+                t.update_close,
+                t.update_check_failed,
+                t.update_in_progress,
             ];
             for text in fixed {
                 assert!(!text.trim().is_empty());
             }
+            let up_to_date = (t.update_up_to_date)("0.1.2");
+            assert!(up_to_date.contains("0.1.2"), "{up_to_date}");
+            let version = (t.version_label)("0.1.2");
+            assert!(version.contains("0.1.2"), "{version}");
             let available = (t.update_available)("0.1.5", "0.1.2");
             assert!(available.contains("0.1.5") && available.contains("0.1.2"), "{available}");
             let found = (t.update_found)("0.1.5");

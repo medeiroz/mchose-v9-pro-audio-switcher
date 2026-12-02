@@ -71,6 +71,11 @@ Two boxes in the window:
   no popup. The app downloads the installer, installs it in the background and reopens itself; the
   tray icon disappears for a few seconds.
 
+The window also shows the installed version, with a **Check now** button that asks GitHub right
+away, whatever the two boxes say. It always answers in a window: the offer, "you already have the
+latest version", or why the check failed. It never installs on its own. A build made locally has no
+version number to compare, so it shows "(dev)" and no button.
+
 Either way, the downloaded installer is checked against the SHA-256 digest that GitHub publishes
 with the release, and it is not run if the two differ. A release without that digest is never
 installed automatically: the popup offers its download page instead.

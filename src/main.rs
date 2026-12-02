@@ -23,7 +23,10 @@ mod window;
 
 fn main() {
     // The exit code: only `--update` returns one other than 0.
-    let result = match std::env::args().nth(1).as_deref() {
+    let mut args = std::env::args().skip(1);
+    let result = match args.next().as_deref() {
+        // `--update --now`: the window's "Check now" button.
+        Some("--update") if args.next().as_deref() == Some("--now") => update::run_now(),
         Some("--update") => update::run(),
         Some("--window") => window::run().map(|()| 0),
         Some("--tray") => tray::run(false).map(|()| 0),

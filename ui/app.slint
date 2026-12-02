@@ -35,6 +35,13 @@ export component MainWindow inherits Window {
     in property <string> label-autostart;
     in property <string> label-check-updates;
     in property <string> label-auto-update;
+    in property <string> label-check-now;
+    // "Version 0.1.2", from `src/update/release.rs`.
+    in property <string> label-version;
+    // False in a local build, which cannot look for updates.
+    in property <bool> can-check-updates;
+    // True while the `--update --now` process runs.
+    in property <bool> checking;
 
     in property <string> status;
     // The color of the state, from `src/icon.rs`.
@@ -53,6 +60,7 @@ export component MainWindow inherits Window {
     callback autostart-toggled(bool);
     callback check-updates-toggled(bool);
     callback auto-update-toggled(bool);
+    callback check-now();
     callback speaker-picked(int);
     callback microphone-picked(int);
 
@@ -113,6 +121,20 @@ export component MainWindow inherits Window {
             enabled: root.check-updates;
             checked <=> root.auto-update;
             toggled => { root.auto-update-toggled(self.checked); }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: root.label-version;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if root.can-check-updates: Button {
+                text: root.label-check-now;
+                enabled: !root.checking;
+                clicked => { root.check-now(); }
+            }
         }
 
         if root.error != "": Text {

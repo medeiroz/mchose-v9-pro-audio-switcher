@@ -48,6 +48,15 @@ pub fn current() -> Option<Version> {
     option_env!("APP_VERSION").and_then(Version::parse)
 }
 
+/// The version to show in the window: the release number, or the one in
+/// Cargo.toml marked as a local build.
+pub fn version_text(current: Option<Version>) -> String {
+    match current {
+        Some(version) => version.to_string(),
+        None => format!("{} (dev)", env!("CARGO_PKG_VERSION")),
+    }
+}
+
 /// A stable release with an installer we are willing to download.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
@@ -243,5 +252,13 @@ mod tests {
             current().map(|v| v.to_string()).as_deref(),
             option_env!("APP_VERSION")
         );
+    }
+
+    #[test]
+    fn the_shown_version_marks_a_local_build() {
+        assert_eq!(version_text(Some(Version(0, 1, 2))), "0.1.2");
+        let local = version_text(None);
+        assert!(local.starts_with(env!("CARGO_PKG_VERSION")), "{local}");
+        assert!(local.contains("dev"), "a local build says so: {local}");
     }
 }

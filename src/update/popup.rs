@@ -12,6 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use crate::i18n;
 use crate::store::Store;
 use crate::update::release::{Release, Version};
+use crate::win::placement;
 use crate::window::UpdateWindow;
 
 /// Shows the offer and returns when the window closes. "Update now" runs
@@ -102,6 +103,7 @@ pub fn show(
         });
     });
 
+    center();
     ui.run()?;
     Ok(())
 }
@@ -118,8 +120,17 @@ pub fn show_message(message: &str) -> Result<()> {
             let _ = ui.hide();
         }
     });
+    center();
     ui.run()?;
     Ok(())
+}
+
+/// Makes the window open in the middle of the screen, not wherever Windows
+/// puts a new one (the top left corner). Without it the window still opens.
+fn center() {
+    if let Err(e) = placement::center_on_first_show() {
+        Store::new(Store::default_dir()).log(&format!("{e:#}"));
+    }
 }
 
 /// Opens the latest release in the default browser.

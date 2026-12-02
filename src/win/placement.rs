@@ -15,7 +15,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetWindow, GetWindowLongW, GetWindowRect, IsZoomed, SetWindowPos,
-    SetWindowsHookExW, SystemParametersInfoW, CWPSTRUCT, GWL_STYLE, GW_OWNER, HC_ACTION,
+    SetWindowsHookExW, SystemParametersInfoW, CWPSTRUCT, GWL_STYLE, GW_OWNER, HC_ACTION, HOOKPROC,
     SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
     WH_CALLWNDPROC, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_SHOWWINDOW, WS_CAPTION,
 };
@@ -75,6 +75,15 @@ fn fit(at: i32, size: i32, start: i32, end: i32) -> i32 {
     }
 }
 
+/// Where a window of `size` sits in the middle of `work`; on a screen smaller
+/// than the window its top left corner stays visible.
+pub fn centered((width, height): (i32, i32), work: Area) -> Point {
+    Point {
+        x: (work.left + (work.right - work.left - width) / 2).max(work.left),
+        y: (work.top + (work.bottom - work.top - height) / 2).max(work.top),
+    }
+}
+
 /// The position to remember when a move or resize ends. A click on the title
 /// bar, a resize that keeps the corner and a maximized window are not drags.
 pub fn dragged(before: Option<Point>, after: Point, maximized: bool) -> Option<Point> {
@@ -84,6 +93,8 @@ pub fn dragged(before: Option<Point>, after: Point, maximized: bool) -> Option<P
 thread_local! {
     /// The window was already put in its place.
     static PLACED: Cell<bool> = const { Cell::new(false) };
+    /// The popup was already centered.
+    static CENTERED: Cell<bool> = const { Cell::new(false) };
     /// Where the window was when the user took hold of it.
     static DRAG_START: Cell<Option<Point>> = const { Cell::new(None) };
 }
@@ -91,10 +102,38 @@ thread_local! {
 /// Looks after the position of the window of this thread. Call it before the
 /// window shows; it lasts as long as the thread.
 pub fn remember() -> Result<()> {
+    hook(Some(on_message))
+}
+
+/// For a window with nothing to remember, such as the update popup: it opens
+/// in the middle of the screen. Call it before the window shows; it lasts as
+/// long as the thread.
+pub fn center_on_first_show() -> Result<()> {
+    hook(Some(on_popup_message))
+}
+
+fn hook(procedure: HOOKPROC) -> Result<()> {
     // SAFETY: a hook on the calling thread alone needs no module handle.
-    unsafe { SetWindowsHookExW(WH_CALLWNDPROC, Some(on_message), None, GetCurrentThreadId()) }
+    unsafe { SetWindowsHookExW(WH_CALLWNDPROC, procedure, None, GetCurrentThreadId()) }
         .context(i18n::current().watching_window)?;
     Ok(())
+}
+
+/// Called by Windows before a window of this thread receives a sent message.
+unsafe extern "system" fn on_popup_message(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        // SAFETY: with HC_ACTION `lparam` points to the message being sent.
+        let message = unsafe { &*(lparam.0 as *const CWPSTRUCT) };
+        if message.message == WM_SHOWWINDOW
+            && message.wParam.0 != 0
+            && is_main(message.hwnd)
+            && !CENTERED.replace(true)
+        {
+            place_with(message.hwnd, centered);
+        }
+    }
+    // SAFETY: the arguments are passed on as received.
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
 /// Called by Windows before a window of this thread receives a sent message.
@@ -181,6 +220,15 @@ fn work_area_at(p: Point) -> Option<Area> {
 
 /// Moves the window to where it opens. On any failure it stays where it is.
 fn place(window: HWND) {
+    let saved = Store::new(Store::default_dir()).load(WINDOW);
+    place_with(window, |size, work| {
+        position(saved, size, work, work_area_at)
+    });
+}
+
+/// Moves the window to the position `choose` gives for its size and the work
+/// area of the primary monitor. On any failure it stays where it is.
+fn place_with(window: HWND, choose: impl FnOnce((i32, i32), Area) -> Point) {
     let (mut rect, mut work) = (RECT::default(), RECT::default());
     // SAFETY: both rectangles are valid outputs of the size each call writes.
     // The work area is that of the primary monitor, without the taskbar.
@@ -197,9 +245,8 @@ fn place(window: HWND) {
     if found.is_err() {
         return;
     }
-    let saved = Store::new(Store::default_dir()).load(WINDOW);
     let size = (rect.right - rect.left, rect.bottom - rect.top);
-    let to = position(saved, size, area(work), work_area_at);
+    let to = choose(size, area(work));
     // SAFETY: only moves the window.
     let _ = unsafe {
         let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
@@ -282,6 +329,30 @@ mod tests {
             Point { x: 0, y: 0 }
         );
         assert_eq!(reopened(-100, 40, small), Point { x: 0, y: 0 });
+    }
+
+    #[test]
+    fn a_centered_window_sits_in_the_middle_of_the_work_area() {
+        assert_eq!(centered((420, 160), WORK), Point { x: 750, y: 440 });
+        // the work area of a second monitor, left of the first one
+        let left = Area {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1040,
+        };
+        assert_eq!(centered((420, 160), left), Point { x: -1170, y: 440 });
+    }
+
+    #[test]
+    fn a_centered_window_larger_than_the_screen_keeps_its_top_left_visible() {
+        let small = Area {
+            left: 0,
+            top: 0,
+            right: 300,
+            bottom: 200,
+        };
+        assert_eq!(centered((480, 320), small), Point { x: 0, y: 0 });
     }
 
     #[test]

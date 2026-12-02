@@ -79,12 +79,12 @@ Em `settings.json`, as duas opções do usuário (`#[serde(default)]`; o arquivo
 | Opção | Padrão | Efeito |
 |---|---|---|
 | `check_updates` | ligada | Liga a consulta diária e o popup |
-| `auto_update` | **desligada** | Só vale com `check_updates` ligada; faz tudo sem perguntar |
+| `auto_update` | **ligada** (decisão posterior à aprovação do design) | Só vale com `check_updates` ligada; faz tudo sem perguntar |
 
 Na janela, são duas caixas, no molde da "Iniciar com o Windows". "Atualizar automaticamente" fica
 desabilitada enquanto "Verificar atualizações" está desligada.
 
-- **Só verificar (padrão):** com versão nova, o `--update` abre o popup. "Depois" fecha, e o aviso
+- **Só verificar (com "Atualizar automaticamente" desligada):** com versão nova, o `--update` abre o popup. "Depois" fecha, e o aviso
   volta na consulta do dia seguinte.
 - **Automático:** o `--update` **não abre janela alguma**, o que também poupa a memória do Slint.
   Baixa, confere, instala e reabre. Registra cada passo no `app.log`.

@@ -65,13 +65,13 @@ was the default are switched: whatever you picked by hand stays as it is.
 Two boxes in the window:
 
 - **Check for updates** (on by default): about 5 minutes after the app opens, and then once a day,
-  it asks GitHub for the latest release. When there is a newer version, a popup offers
-  **Update now** or **Later**; "Later" asks again the next day.
-- **Update automatically** (off by default, and only available while the first box is checked):
+  it asks GitHub for the latest release. When there is a newer version and the second box is
+  unchecked, a popup offers **Update now** or **Later**; "Later" asks again the next day.
+- **Update automatically** (on by default, and only available while the first box is checked):
   no popup. The app downloads the installer, installs it in the background and reopens itself; the
   tray icon disappears for a few seconds.
 
-The window also shows the installed version, with a **Check now** button that asks GitHub right
+The window also shows the installed version (so does the tray icon's menu), with a **Check now** button that asks GitHub right
 away, whatever the two boxes say. It always answers in a window: the offer, "you already have the
 latest version", or why the check failed. It never installs on its own. A build made locally has no
 version number to compare, so it shows "(dev)" and no button.

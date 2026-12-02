@@ -95,7 +95,7 @@ impl Default for Settings {
             microphone: Choice::Previous,
             autostart_applied: false,
             check_updates: true,
-            auto_update: false,
+            auto_update: true,
         }
     }
 }
@@ -259,7 +259,7 @@ mod tests {
                 microphone: Choice::Device(mic),
                 autostart_applied: true,
                 check_updates: true,
-                auto_update: false,
+                auto_update: true,
             }
         );
     }
@@ -270,6 +270,14 @@ mod tests {
             "microphone":{"Device":{"id":"m","name":"Mic"}},"autostart_applied":true}"#;
         let saved: Settings = serde_json::from_str(json).unwrap();
         assert!(saved.check_updates);
+        assert!(saved.auto_update, "updating on its own is the default");
+    }
+
+    #[test]
+    fn a_choice_saved_for_the_update_boxes_is_kept() {
+        let json = r#"{"check_updates":false,"auto_update":false}"#;
+        let saved: Settings = serde_json::from_str(json).unwrap();
+        assert!(!saved.check_updates);
         assert!(!saved.auto_update);
     }
 

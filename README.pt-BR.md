@@ -65,13 +65,14 @@ que ele era o padrão: o que você escolheu à mão continua como está.
 Duas caixas na janela:
 
 - **Verificar atualizações** (ligada por padrão): cerca de 5 minutos depois de o programa abrir, e
-  depois uma vez por dia, ele consulta no GitHub a versão mais recente. Se houver versão nova, um
-  popup oferece "Atualizar agora" ou "Depois"; "Depois" pergunta de novo no dia seguinte.
-- **Atualizar automaticamente** (desligada por padrão, e só disponível com a primeira marcada): sem
+  depois uma vez por dia, ele consulta no GitHub a versão mais recente. Se houver versão nova e a
+  segunda caixa estiver desmarcada, um popup oferece "Atualizar agora" ou "Depois"; "Depois"
+  pergunta de novo no dia seguinte.
+- **Atualizar automaticamente** (ligada por padrão, e só disponível com a primeira marcada): sem
   popup. O programa baixa o instalador, instala em segundo plano e se reabre; o ícone da bandeja
   some por alguns segundos.
 
-A janela também mostra a versão instalada, com um botão **Verificar agora** que consulta o GitHub
+A janela também mostra a versão instalada (o menu do ícone da bandeja também), com um botão **Verificar agora** que consulta o GitHub
 na hora, independentemente das duas caixas. Ele sempre responde numa janela: a oferta, "você já tem
 a versão mais recente" ou o motivo da falha. Nunca instala sozinho. Um build feito localmente não
 tem número de versão para comparar, então mostra "(dev)" e fica sem o botão.

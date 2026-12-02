@@ -20,6 +20,24 @@ component FieldRow inherits HorizontalLayout {
     }
 }
 
+// A CheckBox only as wide as its box and text. Alone in a vertical layout a
+// CheckBox stretches over the whole width, and the empty space to the right of
+// the text would toggle it.
+component Check inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> is-enabled: true;
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    alignment: start;
+    CheckBox {
+        text: root.text;
+        enabled: root.is-enabled;
+        checked <=> root.checked;
+        toggled => { root.toggled(self.checked); }
+    }
+}
+
 export component MainWindow inherits Window {
     // Keep the title in sync with `WINDOW_TITLE` in src/tray.rs.
     title: "MCHOSE V9 PRO";
@@ -81,7 +99,7 @@ export component MainWindow inherits Window {
             Text { text: root.status; font-size: 15px; }
         }
 
-        CheckBox {
+        Check {
             text: root.label-auto-switch;
             checked <=> root.auto-switch;
             toggled => { root.auto-switch-toggled(self.checked); }
@@ -103,22 +121,22 @@ export component MainWindow inherits Window {
             picked(i) => { root.microphone-picked(i); }
         }
 
-        CheckBox {
+        Check {
             text: root.label-autostart;
             checked <=> root.autostart;
             toggled => { root.autostart-toggled(self.checked); }
         }
 
-        CheckBox {
+        Check {
             text: root.label-check-updates;
             checked <=> root.check-updates;
             toggled => { root.check-updates-toggled(self.checked); }
         }
 
         // Installing on its own only makes sense while updates are looked for.
-        CheckBox {
+        Check {
             text: root.label-auto-update;
-            enabled: root.check-updates;
+            is-enabled: root.check-updates;
             checked <=> root.auto-update;
             toggled => { root.auto-update-toggled(self.checked); }
         }
